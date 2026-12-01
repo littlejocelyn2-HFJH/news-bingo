@@ -488,8 +488,8 @@ const PADLET_URL = 'https://padlet.com/littlejocelyn2/padlet-s025i8dsrbtdeoj5z74
 const SHEET_URL  = 'https://script.google.com/macros/s/AKfycbwzqlKTNQHLLsPxGbCbgpuGGUZdgGhgCWEwlfpIx3zfmsfHlU115LEiESLq2nyb47cl/exec';                 // ← Google Apps Script 網頁應用程式網址（留空＝不送試算表）
 const SUBMIT_SECTION = '九宮格成果';   // ← 學生繳交總表時，要貼到 Padlet 的哪個區段
 const RECORD_SECTION = '聲歷其境';     // ← 第 5 關錄音要貼到的區段
-const PHOTO_SECTION  = '畫重點';       // ← 第 8 關重點照片要貼到的區段
-const IMAGE_SECTION  = 'ai影像';       // ← 第 4 關 AI 配圖要貼到的區段
+const PHOTO_SECTION  = '重點關鍵句';       // ← 第 8 關重點照片要貼到的區段
+const IMAGE_SECTION  = '影像支援';       // ← 第 4 關 AI 配圖要貼到的區段
 
 /* 各區段的分組連結（Breakout link）。留空＝打開整個板子（PADLET_URL） */
 const PADLET_LINKS = {
@@ -523,7 +523,7 @@ const TASKS = [
   { id: 3, title: '知音相惜', type: 'listen', wash: '#a9c3c9',
     desc: '在<b>聲音展示牆</b>挑一位同學，<b>從頭聽完</b>他的朗讀，再寫下<b>具體的稱讚</b>（例如：咬字清楚、語速剛好、很有感情）。' },
   { id: 4, title: '影像支援', type: 'aiimage', wash: '#b4c7a6',
-    desc: '把這則新聞變成一張圖！寫一段<b>給 AI 的指令</b>，在這裡<b>產生圖片</b>，挑一張最符合新聞的，再傳到 Padlet 的<b>「ai影像」</b>區段。' },
+    desc: '把這則新聞變成一張圖！寫一段<b>給 AI 的指令</b>，在這裡<b>產生圖片</b>，挑一張最符合新聞的，再傳到 Padlet 的<b>「影像支援」</b>區段。' },
   { id: 5, title: '聲歷其境', type: 'identity', wash: '#d9b169',
     desc: '請挑選報導中最精華的<b>「完整一段」</b>，在這裡<b>錄下你的朗讀</b>，交出後會放上全班的<b>聲音展示牆</b>。' },
   { id: 6, title: '記者筆記', type: 'notes', wash: '#9fb9cf',
