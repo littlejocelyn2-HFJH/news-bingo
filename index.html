@@ -285,11 +285,12 @@
   .tok { border-radius:4px; padding:4px 1px; }
   .tok.w { cursor:pointer; }
   .tok.w:active { background:rgba(196,154,90,.25); }
-  .tok.sel { background:rgba(180,68,46,.08); border-top:2.5px solid var(--vermilion); border-bottom:2.5px solid var(--vermilion); border-radius:0; color:var(--vermilion); font-weight:900; }
-  .tok.sel.s0 { border-left:2.5px solid var(--vermilion); border-top-left-radius:999px; border-bottom-left-radius:999px; padding-left:8px; }
-  .tok.sel.s1 { border-right:2.5px solid var(--vermilion); border-top-right-radius:999px; border-bottom-right-radius:999px; padding-right:8px; }
+  .tok.sel { background: linear-gradient(transparent 12%, rgba(255,225,0,.62) 12%, rgba(255,214,0,.62) 92%, transparent 92%);
+              color: var(--ink); font-weight: 900; border-radius: 2px; padding: 4px 0; }
+  .tok.sel.s0 { border-top-left-radius: 6px 12px; border-bottom-left-radius: 4px 10px; padding-left: 3px; }
+  .tok.sel.s1 { border-top-right-radius: 4px 10px; border-bottom-right-radius: 7px 12px; padding-right: 3px; }
   .gnum { display:inline-block; font-size:13px; line-height:18px; min-width:18px; text-align:center; border-radius:99px;
-          background:var(--vermilion); color:#fff; font-weight:900; vertical-align:super; margin-right:2px; }
+          background:#c99a00; color:#fff; font-weight:900; vertical-align:super; margin-right:2px; }
   canvas.crop { width:100%; display:block; background:#fbf8f1; border:1px solid rgba(54,53,47,.25); touch-action:none; }
 </style>
 </head>
@@ -463,7 +464,7 @@ const TASKS = [
   { id: 1, title: '標題製造機', type: 'headline', wash: '#e6b8a6',
     desc: '打出報紙上的<b>原本標題</b>，再用兩種方法改寫：改成<b>問句</b>、加入<b>生動的詞</b>；最後找出內文中和標題<b>直接有關的 3 個詞語</b>。' },
   { id: 2, title: '關鍵字 Tag', type: 'tags', wash: '#e3c48e',
-    desc: '拍下報紙上的這篇報導，讓 iPad <b>轉成文字</b>，再在文字裡<b>圈出 3 個最重要的關鍵字</b>，變成 Hashtag。' },
+    desc: '拍下報紙上的這篇報導，讓 iPad <b>轉成文字</b>，再用<b>螢光筆畫出 3 個最重要的關鍵字</b>，變成 Hashtag。' },
   { id: 3, title: '知音相惜', type: 'listen', wash: '#a9c3c9',
     desc: '在<b>聲音展示牆</b>挑一位同學，<b>從頭聽完</b>他的朗讀，再寫下<b>具體的稱讚</b>（例如：咬字清楚、語速剛好、很有感情）。' },
   { id: 4, title: '影像支援', type: 'aiimage', wash: '#b4c7a6',
@@ -1405,7 +1406,7 @@ function buildTags(task) {
     <textarea id="kwText" class="field" rows="8" maxlength="3000" placeholder="照片轉好的文字會出現在這裡。\n沒辦法拍照的話，也可以自己把報導打（或貼）進來。"></textarea>
     <div id="kwView" class="ocr-text"></div>
     <div id="kwModeRow" class="flex flex-wrap items-center gap-3 mt-2">
-      <span class="text-sm tracking-wider text-[color:var(--ink-soft)]">圈的單位：</span>
+      <span class="text-sm tracking-wider text-[color:var(--ink-soft)]">螢光筆一次畫：</span>
       <span class="ocr-seg" id="kwMode"><button type="button" data-v="0">一個詞</button><button type="button" data-v="1">一個字</button></span>
       <button type="button" id="kwClear" class="size-btn" style="padding:0 12px">全部取消</button>
     </div>
@@ -1515,7 +1516,7 @@ function buildTags(task) {
     if (!img || busy) return;
     if (text.trim() && sel.size) {
       const ok = await new Promise(r => showDialog({ icon: '換', wash: '#e3c48e', title: '要重新轉文字嗎？',
-        html: '重新轉文字後，剛剛圈好的關鍵字會<b>清掉</b>。', buttons: [
+        html: '重新轉文字後，剛剛畫好的關鍵字會<b>清掉</b>。', buttons: [
           { text: '重新轉', style: 'primary', onClick: () => r(true) }, { text: '先不要', style: 'ghost', onClick: () => r(false) }] }));
       if (!ok) return;
     }
@@ -1579,7 +1580,7 @@ function buildTags(task) {
     const i = +el.dataset.i;
     if (sel.has(i)) sel.delete(i); else sel.add(i);
     const gs = groups();
-    if (gs.length > 3) { sel.delete(i); toast('最多圈 3 個關鍵字，先點一下圈好的取消'); return; }
+    if (gs.length > 3) { sel.delete(i); toast('最多畫 3 個關鍵字，先點一下畫好的取消'); return; }
     if (gs.some(g => g.t.length > 15)) { sel.delete(i); toast('一個關鍵字最多 15 個字'); return; }
     const top = view.scrollTop; renderView(); view.scrollTop = top;
     syncInputs(); markDirty();
@@ -1605,13 +1606,13 @@ function buildTags(task) {
     view.classList.toggle('hidden', editing || !has);
     $('kwModeRow').classList.toggle('hidden', editing || !has);
     editBtn.classList.toggle('hidden', !has && editing);
-    $('kwStep3').textContent = editing ? '第三步｜檢查文字（認錯的字可以直接改）' : '第三步｜點文字，圈出 3 個關鍵字';
-    editBtn.textContent = editing ? '改好了，開始圈關鍵字 →' : '✏️ 修改文字';
+    $('kwStep3').textContent = editing ? '第三步｜檢查文字（認錯的字可以直接改）' : '第三步｜🖍 用螢光筆畫出 3 個關鍵字';
+    editBtn.textContent = editing ? '改好了，開始畫螢光筆 →' : '✏️ 修改文字';
     editBtn.className = editing ? 'btn btn-ink' : 'size-btn';
     editBtn.style.padding = '0 12px';
     $('kwTip').innerHTML = editing
       ? (has ? '對照報紙，把認錯的字改正確；不需要的字（廣告、別篇報導）可以刪掉。' : '')
-      : '點一下就圈起來，<b>相鄰的詞會自動連成一個關鍵字</b>（例如點「氣候」再點「變遷」→ #氣候變遷）；再點一次就取消。';
+      : '點一下就用螢光筆畫起來，<b>相鄰的詞會自動連成一個關鍵字</b>（例如點「氣候」再點「變遷」→ #氣候變遷）；再點一次就取消。';
     if (!editing) renderView();
   }
   editBtn.addEventListener('click', () => {
@@ -1636,7 +1637,7 @@ function buildTags(task) {
     const emptyIdx = vals.findIndex(v => !v);
     if (emptyIdx !== -1) {
       showDialog({ icon: '#', wash: '#e3c48e', title: '還差一點點',
-        html: `請圈好 <b>3 個關鍵字</b>喔。<br>（第 ${emptyIdx+1} 個還是空的）` });
+        html: `請用螢光筆畫好 <b>3 個關鍵字</b>喔。<br>（第 ${emptyIdx+1} 個還是空的）` });
       return null;
     }
     if (new Set(vals).size < 3) {
