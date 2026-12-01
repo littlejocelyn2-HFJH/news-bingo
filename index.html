@@ -461,7 +461,7 @@ const ICONS = {
 
 const TASKS = [
   { id: 1, title: '標題製造機', type: 'headline', wash: '#e6b8a6',
-    desc: '先找到報紙上這篇報導的<b>原本標題</b>，一字不漏打出來；再幫它想一個<b>更吸睛的新標題</b>。' },
+    desc: '打出報紙上的<b>原本標題</b>，再用兩種方法改寫：改成<b>問句</b>、加入<b>生動的詞</b>；最後找出內文中和標題<b>直接有關的 3 個詞語</b>。' },
   { id: 2, title: '關鍵字 Tag', type: 'tags', wash: '#e3c48e',
     desc: '拍下報紙上的這篇報導，讓 iPad <b>轉成文字</b>，再在文字裡<b>圈出 3 個最重要的關鍵字</b>，變成 Hashtag。' },
   { id: 3, title: '知音相惜', type: 'listen', wash: '#a9c3c9',
@@ -873,48 +873,84 @@ function buildCanvas(task) {
    ========================================================= */
 function buildHeadline(task) {
   const body = $('taskBody');
-  const saved = state.data[task.id] || { orig: '', mine: '' };
+  const sv = state.data[task.id] || {};
+  const words = sv.words || ['', '', ''];
+  let vType = sv.vividType || '';
+  const TYPES = ['動詞', '數字', '形容詞'];
   const box = document.createElement('div');
   box.innerHTML = `
     <label class="block mb-6">
-      <span class="label">第一步｜報紙上的原本標題</span>
-      <input id="hlOrig" class="field" maxlength="60" autocomplete="off"
-             placeholder="照著報紙打出標題" value="${esc(saved.orig)}">
+      <span class="label">第一步｜打出報紙上的原本標題</span>
+      <input id="hlOrig" class="field mt-1" maxlength="60" autocomplete="off"
+             placeholder="照著報紙，一字不漏打出標題" value="${esc(sv.orig || '')}">
     </label>
-    <div class="desc mb-4" style="border-left-color:var(--indigo);font-size:16px">
-      想新標題的小撇步：<br>
-      ・改成<b>問句</b>，讓人想知道答案<br>
-      ・放進一個<b>數字</b>或<b>生動的動詞</b><br>
-      ・說出這則新聞和<b>我們</b>有什麼關係
+
+    <label class="block mb-6">
+      <span class="label">第二步｜把標題改成「問句」</span>
+      <span class="block text-sm mb-2">讓讀者想知道答案。例如：「為什麼……？」「……會怎樣？」「誰能……？」</span>
+      <input id="hlQ" class="field" maxlength="40" autocomplete="off" placeholder="寫一個問句標題，最後加上「？」" value="${esc(sv.q || '')}">
+    </label>
+
+    <div class="mb-6">
+      <span class="label">第三步｜加入一個生動的詞，改寫標題</span>
+      <span class="block text-sm mb-2">先選你要加的是哪一種詞：</span>
+      <div class="flex flex-wrap gap-2 mb-3" id="hlTypes">
+        ${TYPES.map(t => `<button type="button" class="size-btn chip ${t === vType ? 'active' : ''}" style="padding:0 18px" data-t="${t}">${t}</button>`).join('')}
+      </div>
+      <span class="block text-sm mb-2" id="hlTypeTip">例如動詞「狂掃」、數字「3 成」、形容詞「驚人的」。</span>
+      <input id="hlVivid" class="field mb-3" maxlength="40" autocomplete="off" placeholder="改寫後的新標題" value="${esc(sv.vivid || '')}">
+      <div class="flex items-center gap-3">
+        <span class="text-sm shrink-0">我加入的詞：</span>
+        <input id="hlWord" class="field" style="max-width:240px" maxlength="10" autocomplete="off" placeholder="例如：狂掃" value="${esc(sv.vividWord || '')}">
+      </div>
     </div>
-    <label class="block">
-      <span class="label">第二步｜我的新標題</span>
-      <input id="hlMine" class="field" maxlength="40" autocomplete="off"
-             placeholder="寫一個更吸睛的標題" value="${esc(saved.mine)}">
-    </label>`;
+
+    <div>
+      <span class="label">第四步｜找出文章中和標題<b style="color:var(--vermilion)">直接有關</b>的 3 個詞語</span>
+      <span class="block text-sm mb-2">回到報導內文，找出最能說明這個標題的詞語。</span>
+      <div class="space-y-3">${[0,1,2].map(i => `
+        <label class="flex items-center gap-3">
+          <span class="w-10 shrink-0 text-center text-xl font-black" style="color:var(--indigo)">${KANJI_NUM[i+1]}</span>
+          <input class="field hl-word" maxlength="12" autocomplete="off" placeholder="詞語 ${KANJI_NUM[i+1]}" value="${esc(words[i] || '')}">
+        </label>`).join('')}
+      </div>
+    </div>`;
   body.appendChild(box);
 
-  const orig = $('hlOrig'), mine = $('hlMine');
-  [orig, mine].forEach(i => i.addEventListener('input', markDirty));
+  const orig = $('hlOrig'), q = $('hlQ'), vivid = $('hlVivid'), word = $('hlWord');
+  const wordInputs = [...box.querySelectorAll('.hl-word')];
+  const TIPS = { '動詞': '動詞要有畫面、有力量，例如「狂掃」「搶救」「衝上」。',
+                 '數字': '數字讓人一看就懂規模，例如「3 成」「100 年來」「第 1 次」。',
+                 '形容詞': '形容詞讓標題有感覺，例如「驚人的」「溫暖的」「最熱的」。' };
+  $('hlTypes').addEventListener('click', e => {
+    const bt = e.target.closest('.chip'); if (!bt) return;
+    vType = bt.dataset.t;
+    $('hlTypes').querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c === bt));
+    $('hlTypeTip').textContent = TIPS[vType];
+    word.placeholder = { '動詞': '例如：狂掃', '數字': '例如：3 成', '形容詞': '例如：驚人的' }[vType];
+    markDirty();
+  });
+  if (vType) $('hlTypeTip').textContent = TIPS[vType];
+  [orig, q, vivid, word, ...wordInputs].forEach(i => i.addEventListener('input', markDirty));
 
+  const nospace = (v) => v.replace(/\s/g, '');
+  const ask = (icon, title, html, el) => showDialog({ icon, wash: '#e6b8a6', title, html, buttons: [{ text: '好的', onClick: () => el && el.focus() }] });
   addFooterBtn('儲存', 'primary', () => {
-    const o = orig.value.trim(), m = mine.value.trim();
-    if (o.length < 2) {
-      showDialog({ icon: '報', wash: '#e6b8a6', title: '先打原本的標題', html: '請先找到報紙上這篇報導的標題，<br>照著打在「第一步」。',
-        buttons: [{ text: '好的', onClick: () => orig.focus() }] });
-      return;
-    }
-    if (m.length < 2) {
-      showDialog({ icon: '題', wash: '#e6b8a6', title: '還差新標題', html: '請在「第二步」寫下你自己想的新標題。',
-        buttons: [{ text: '好的', onClick: () => mine.focus() }] });
-      return;
-    }
-    if (o.replace(/\s/g, '') === m.replace(/\s/g, '')) {
-      showDialog({ icon: '新', wash: '#e6b8a6', title: '新標題跟原本一樣喔', html: '試著換個說法，<br>讓標題更吸引人！',
-        buttons: [{ text: '再想想', onClick: () => mine.focus() }] });
-      return;
-    }
-    completeTask(task.id, { orig: o, mine: m });
+    const o = orig.value.trim(), qq = q.value.trim(), v = vivid.value.trim(), w = word.value.trim();
+    const ws = wordInputs.map(i => i.value.trim());
+    if (o.length < 2) return ask('報', '先打原本的標題', '請先找到報紙上這篇報導的標題，<br>照著打在「第一步」。', orig);
+    if (qq.length < 4) return ask('問', '還差問句標題', '請在「第二步」把標題改成問句。', q);
+    if (!/[？?]$/.test(qq)) return ask('問', '問句要有問號', '問句標題的最後，請加上<b>「？」</b>。', q);
+    if (!vType) return ask('詞', '選一種詞', '第三步請先選你要加的是<b>動詞、數字還是形容詞</b>。', null);
+    if (v.length < 4) return ask('詞', '還差改寫的標題', '請在「第三步」寫下加入生動詞語的新標題。', vivid);
+    if (nospace(v) === nospace(o)) return ask('新', '跟原本一樣喔', '第三步的標題要<b>加入新的詞</b>改寫，不能和原標題一樣。', vivid);
+    if (!w) return ask('詞', '你加入了哪個詞？', '請在「我加入的詞」寫出你加進標題的那個詞。', word);
+    if (!nospace(v).includes(nospace(w))) return ask('詞', '標題裡找不到這個詞', `你寫的「${esc(w)}」要出現在第三步的新標題裡喔。`, word);
+    if (vType === '數字' && !/[0-9０-９一二三四五六七八九十百千萬兩半]/.test(w)) return ask('數', '這個詞好像沒有數字', '選「數字」的話，加入的詞要有數字，例如「3 成」「第一次」。', word);
+    const emptyIdx = ws.findIndex(x => !x);
+    if (emptyIdx !== -1) return ask('詞', '還差詞語', `第四步請找出 <b>3 個</b>詞語。<br>（第 ${emptyIdx + 1} 個還是空的）`, wordInputs[emptyIdx]);
+    if (new Set(ws.map(nospace)).size < 3) return ask('重', '詞語重複了', '3 個詞語要<b>不一樣</b>。', null);
+    completeTask(task.id, { orig: o, q: qq, vivid: v, vividType: vType, vividWord: w, words: ws });
   }, 'flex-1 sm:flex-none sm:min-w-[160px]');
 }
 
@@ -2358,7 +2394,7 @@ function contentText(task, data) {
     case 'tags':     return (Array.isArray(data) ? data : (data.tags || [])).join(' ');
     case 'text':     return data;
     case 'aiimage':  return `AI 指令：${data.prompt}`;
-    case 'headline': return `原標題：${data.orig}\n新標題：${data.mine}`;
+    case 'headline': return data.q ? `原標題：${data.orig}\n問句：${data.q}\n加入${data.vividType}「${data.vividWord}」：${data.vivid}\n相關詞語：${(data.words || []).join('、')}` : `原標題：${data.orig}\n新標題：${data.mine}`;
     case 'padlet':   return '已在 Padlet 完成';
     case 'listen':   return data && data.to ? `給 ${data.to}：${data.text}` : '已完成';
     case 'identity': return data.label;
