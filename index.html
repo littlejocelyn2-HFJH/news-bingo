@@ -246,6 +246,21 @@
   .sync.wait { color: #8a6a2e; border-color: #c49a5a; background: #f7efdc; }
   .sync.fail { color: #b4442e; border-color: #b4442e; background: #f8e6e0; }
   #summaryImg { -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; }
+  /* ===== 畫重點：全螢幕放大畫 ===== */
+  .zoom-editor { position: fixed; inset: 0; z-index: 80; background: #5b5a55; display: flex; flex-direction: column; }
+  .ze-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; background: var(--paper);
+            border-bottom: 1px solid rgba(54,53,47,.25); padding-top: max(10px, env(safe-area-inset-top)); }
+  .ze-btn { min-height: 48px; padding: 0 14px; border: 1px solid rgba(54,53,47,.3); border-radius: 6px; background: #fff;
+            font-weight: 700; font-size: 17px; letter-spacing: .05em; display: inline-flex; align-items: center; gap: 6px; }
+  .ze-btn i { width: 18px; height: 18px; border-radius: 99px; display: inline-block; }
+  .ze-btn.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .ze-sq { width: 48px; justify-content: center; padding: 0; font-size: 24px; }
+  .ze-sep { width: 1px; height: 32px; background: rgba(54,53,47,.2); margin: 0 4px; }
+  .ze-done { background: var(--indigo); color: #fff; border-color: var(--indigo); padding: 0 22px; }
+  .ze-canvas { flex: 1; width: 100%; touch-action: none; display: block; }
+  .ze-tip { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+            background: rgba(30,30,28,.72); color: #fff; padding: 8px 16px; border-radius: 99px; font-size: 15px;
+            letter-spacing: .05em; pointer-events: none; white-space: nowrap; }
   /* ===== 字放大（iPad 好讀） ===== */
   .panel-body .text-sm, #wallModal .text-sm, .panel-body p.text-sm { font-size: 18px !important; line-height: 1.8 !important; color: #55524a !important; letter-spacing: .05em !important; }
   #dlgMsg { font-size: 20px; }
@@ -958,10 +973,11 @@ function buildHeadline(task) {
 /* =========================================================
    type: photo（拍報紙 → 螢光筆畫重點 → 打出關鍵句）
    ========================================================= */
+/* px：在螢幕上的筆寬；放大時筆跡相對照片會變細，剛好畫一行字 */
 const PENS = [
-  { key: 'y', name: '螢光黃', color: '#ffe100', alpha: 0.42, width: 0.035, swatch: '#f7df4a' },
-  { key: 'p', name: '螢光粉', color: '#ff6fa5', alpha: 0.36, width: 0.035, swatch: '#f59ab9' },
-  { key: 'r', name: '紅筆',   color: '#b4442e', alpha: 1,    width: 0.006, swatch: '#b4442e' }
+  { key: 'y', name: '螢光黃', color: '#ffe100', alpha: 0.42, px: 20, swatch: '#f7df4a' },
+  { key: 'p', name: '螢光粉', color: '#ff6fa5', alpha: 0.36, px: 20, swatch: '#f59ab9' },
+  { key: 'r', name: '紅筆',   color: '#b4442e', alpha: 1,    px: 3.5, swatch: '#b4442e' }
 ];
 
 function drawStrokes(ctx, strokes, rx, ry, rw, rh) {
@@ -1003,7 +1019,7 @@ function fileToBase(file) {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      const max = 2000, s = Math.min(1, max / Math.max(img.width, img.height));
+      const max = 2400, s = Math.min(1, max / Math.max(img.width, img.height));
       const c = document.createElement('canvas');
       c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
@@ -1031,12 +1047,10 @@ function buildPhoto(task) {
     </div>
     <div id="hlTools" class="flex flex-wrap items-center gap-3 mb-3">
       <span class="label">第二步</span>
-      ${PENS.map((p, i) => `<button type="button" class="size-btn pen-btn ${i === 0 ? 'active' : ''}" data-k="${p.key}"
-         style="padding:0 12px"><span style="display:inline-block;width:16px;height:16px;border-radius:99px;background:${p.swatch};vertical-align:-2px;margin-right:6px"></span>${p.name}</button>`).join('')}
-      <button type="button" id="undoBtn" class="size-btn" style="padding:0 12px">復原</button>
-      <button type="button" id="wipeBtn" class="size-btn" style="padding:0 12px">清除筆跡</button>
+      <button type="button" id="zoomEdit" class="btn btn-indigo" style="min-height:50px">🔍 放大畫重點</button>
+      <span class="text-sm tracking-wider text-[color:var(--ink-soft)]">全螢幕畫：一指畫線，兩指放大、移動</span>
     </div>
-    <div class="pad-wrap"><canvas id="photoCanvas" class="pad" style="height:auto"></canvas></div>
+    <div class="pad-wrap"><canvas id="photoCanvas" class="pad" style="height:auto;cursor:zoom-in"></canvas></div>
     <label class="block mt-5">
       <span class="label">第三步｜打出你畫的那一句關鍵句</span>
       <textarea id="keySentence" class="field mt-1" rows="3" maxlength="150" placeholder="把最重要的那一句話打出來">${esc(saved && saved.sentence || '')}</textarea>
@@ -1110,52 +1124,153 @@ function buildPhoto(task) {
       if (base && strokes.length) strokes = [];
       await setBase(d);
       markDirty();
-      toast('照片已放上，開始畫重點吧');
+      openEditor();
     } catch (_) {
       showDialog({ icon: '照', wash: '#d9a5a0', title: '照片讀取失敗', html: '請再拍一次，或換一張照片試試。' });
     }
   });
 
-  const norm = (e) => {
-    const r = canvas.getBoundingClientRect();
-    return [(e.clientX - r.left - rect.x) / rect.w, (e.clientY - r.top - rect.y) / rect.h];
-  };
-  canvas.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    if (!baseImg) { input.click(); return; }
-    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
-    drawing = true;
-    live = { color: pen.color, alpha: pen.alpha, w: pen.width, pts: [norm(e)] };
-    paint();
-  });
-  canvas.addEventListener('pointermove', (e) => {
-    if (!drawing) return;
-    e.preventDefault();
-    const evts = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
-    (evts.length ? evts : [e]).forEach(ev => live.pts.push(norm(ev)));
-    paint();
-  });
-  const end = (e) => {
-    if (!drawing) return;
-    e.preventDefault();
-    drawing = false;
-    if (live && live.pts.length) { strokes.push(live); markDirty(); }
-    live = null; rebuildCache(); paint();
-  };
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => canvas.addEventListener(t, end));
-  ['touchstart', 'touchmove', 'touchend'].forEach(t => canvas.addEventListener(t, e => e.preventDefault(), { passive: false }));
+  /* ---- 預覽區：點一下就打開全螢幕放大畫 ---- */
+  canvas.addEventListener('click', () => { if (!baseImg) input.click(); else openEditor(); });
+  $('zoomEdit').addEventListener('click', () => { if (!baseImg) input.click(); else openEditor(); });
 
-  tools.querySelectorAll('.pen-btn').forEach(b => b.addEventListener('click', () => {
-    tools.querySelectorAll('.pen-btn').forEach(x => x.classList.remove('active'));
-    b.classList.add('active'); pen = PENS.find(p => p.key === b.dataset.k);
-  }));
-  $('undoBtn').addEventListener('click', () => { if (strokes.pop()) { markDirty(); rebuildCache(); paint(); } });
-  $('wipeBtn').addEventListener('click', () => {
-    if (!strokes.length) return;
-    showDialog({ icon: '消', wash: '#d6d2c4', title: '清除所有筆跡？', html: '照片會保留，只清掉畫的重點。',
-      buttons: [{ text: '確定清除', style: 'danger', onClick: () => { strokes = []; markDirty(); rebuildCache(); paint(); } },
-                { text: '取消', style: 'ghost' }] });
-  });
+  /* ---- 全螢幕放大畫重點 ---- */
+  function openEditor() {
+    const ov = document.createElement('div');
+    ov.className = 'zoom-editor';
+    ov.innerHTML = `
+      <div class="ze-bar">
+        ${PENS.map(p => `<button type="button" class="ze-btn ze-pen ${p === pen ? 'on' : ''}" data-k="${p.key}"><i style="background:${p.swatch}"></i>${p.name}</button>`).join('')}
+        <span class="ze-sep"></span>
+        <button type="button" class="ze-btn" data-a="pan">✋ 移動</button>
+        <button type="button" class="ze-btn ze-sq" data-a="out" aria-label="縮小">－</button>
+        <button type="button" class="ze-btn ze-sq" data-a="in" aria-label="放大">＋</button>
+        <button type="button" class="ze-btn" data-a="fit">看整張</button>
+        <span class="ze-sep"></span>
+        <button type="button" class="ze-btn" data-a="undo">復原</button>
+        <button type="button" class="ze-btn" data-a="wipe">清除</button>
+        <span style="flex:1"></span>
+        <button type="button" class="ze-btn ze-done" data-a="done">✓ 畫好了</button>
+      </div>
+      <canvas class="ze-canvas"></canvas>
+      <div class="ze-tip">一指（或觸控筆）畫線・兩指<b>放大、移動</b>・電腦可用滑鼠滾輪縮放</div>`;
+    document.body.appendChild(ov);
+    const cv = ov.querySelector('canvas'), cx = cv.getContext('2d');
+    const IW = baseImg.naturalWidth || baseImg.width, IH = baseImg.naturalHeight || baseImg.height;
+    let W = 0, H = 0, R = 1, view = { s: 1, tx: 0, ty: 0 }, panMode = false, penSeen = false;
+    let liveS = null, drawId = null, pinch = null, panning = null, blockUntilUp = false;
+    const pts = new Map();
+
+    function fitWidth() { const s0 = Math.min(W / IW, 3); view = { s: s0, tx: (W - IW * s0) / 2, ty: 8 }; }
+    function fitAll() { const s0 = Math.min(W / IW, H / IH); view = { s: s0, tx: (W - IW * s0) / 2, ty: (H - IH * s0) / 2 }; }
+    const minS = () => Math.min(W / IW, H / IH) * 0.8, maxS = () => Math.max(W / IW, H / IH) * 6;
+    function clampView() {
+      view.s = Math.max(minS(), Math.min(maxS(), view.s));
+      const iw = IW * view.s, ih = IH * view.s, m = 80;
+      view.tx = iw < W ? (W - iw) / 2 : Math.min(m, Math.max(W - iw - m, view.tx));
+      view.ty = ih < H ? (H - ih) / 2 : Math.min(m, Math.max(H - ih - m, view.ty));
+    }
+    function size() {
+      const r = cv.getBoundingClientRect(); R = window.devicePixelRatio || 1;
+      W = r.width; H = r.height; cv.width = Math.round(W * R); cv.height = Math.round(H * R);
+    }
+    function render() {
+      cx.setTransform(R, 0, 0, R, 0, 0);
+      cx.fillStyle = '#5b5a55'; cx.fillRect(0, 0, W, H);
+      const iw = IW * view.s, ih = IH * view.s;
+      cx.imageSmoothingQuality = 'high';
+      cx.drawImage(baseImg, view.tx, view.ty, iw, ih);
+      drawStrokes(cx, liveS ? strokes.concat([liveS]) : strokes, view.tx, view.ty, iw, ih);
+    }
+    let raf = 0; const req = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); };
+    const local = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const toImg = (p) => [(p.x - view.tx) / (IW * view.s), (p.y - view.ty) / (IH * view.s)];
+    function zoomAt(f, cxp, cyp) {
+      const ns = Math.max(minS(), Math.min(maxS(), view.s * f)), k = ns / view.s;
+      view.tx = cxp - (cxp - view.tx) * k; view.ty = cyp - (cyp - view.ty) * k; view.s = ns;
+      clampView(); req();
+    }
+
+    cv.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+      const p = local(e); pts.set(e.pointerId, p);
+      if (e.pointerType === 'pen') penSeen = true;
+      if (pts.size >= 2) {                       // 兩指：放大／移動，取消剛起筆的線
+        if (liveS) { liveS = null; drawId = null; }
+        panning = null;
+        const [a, b] = [...pts.values()];
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, s: view.s, tx: view.tx, ty: view.ty };
+        blockUntilUp = true; req(); return;
+      }
+      if (blockUntilUp) return;
+      const wantPan = panMode || e.button === 1 || e.button === 2 || (penSeen && e.pointerType === 'touch');
+      if (wantPan) { panning = { x: p.x, y: p.y, tx: view.tx, ty: view.ty }; return; }
+      drawId = e.pointerId;
+      liveS = { color: pen.color, alpha: pen.alpha, w: pen.px / (IW * view.s), pts: [toImg(p)] };
+      req();
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (!pts.has(e.pointerId)) return;
+      e.preventDefault();
+      const p = local(e); pts.set(e.pointerId, p);
+      if (pinch && pts.size >= 2) {
+        const [a, b] = [...pts.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y) || 1, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        const ns = Math.max(minS(), Math.min(maxS(), pinch.s * d / pinch.d)), k = ns / pinch.s;
+        view.s = ns; view.tx = mx - (pinch.mx - pinch.tx) * k; view.ty = my - (pinch.my - pinch.ty) * k;
+        clampView(); req(); return;
+      }
+      if (panning) { view.tx = panning.tx + p.x - panning.x; view.ty = panning.ty + p.y - panning.y; clampView(); req(); return; }
+      if (liveS && e.pointerId === drawId) {
+        const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+        (evs.length ? evs : [e]).forEach(ev => liveS.pts.push(toImg(local(ev))));
+        req();
+      }
+    });
+    const up = (e) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.delete(e.pointerId);
+      if (pts.size < 2) pinch = null;
+      if (e.pointerId === drawId && liveS) { strokes.push(liveS); liveS = null; drawId = null; markDirty(); req(); }
+      if (!pts.size) { panning = null; blockUntilUp = false; }
+    };
+    ['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, up));
+    ['touchstart', 'touchmove'].forEach(t => cv.addEventListener(t, e => e.preventDefault(), { passive: false }));
+    cv.addEventListener('contextmenu', e => e.preventDefault());
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); const p = local(e); zoomAt(Math.exp(-e.deltaY * 0.0015), p.x, p.y); }, { passive: false });
+
+    ov.querySelector('.ze-bar').addEventListener('click', (e) => {
+      const bt = e.target.closest('button'); if (!bt) return;
+      if (bt.classList.contains('ze-pen')) {
+        pen = PENS.find(x => x.key === bt.dataset.k);
+        ov.querySelectorAll('.ze-pen').forEach(x => x.classList.toggle('on', x === bt));
+        panMode = false; ov.querySelector('[data-a="pan"]').classList.remove('on'); cv.style.cursor = 'crosshair';
+        return;
+      }
+      switch (bt.dataset.a) {
+        case 'pan': panMode = !panMode; bt.classList.toggle('on', panMode); cv.style.cursor = panMode ? 'grab' : 'crosshair'; break;
+        case 'in': zoomAt(1.4, W / 2, H / 2); break;
+        case 'out': zoomAt(1 / 1.4, W / 2, H / 2); break;
+        case 'fit': fitAll(); req(); break;
+        case 'undo': if (strokes.pop()) { markDirty(); req(); } break;
+        case 'wipe':
+          if (strokes.length) showDialog({ icon: '消', wash: '#d6d2c4', title: '清除所有筆跡？', html: '照片會保留，只清掉畫的重點。',
+            buttons: [{ text: '確定清除', style: 'danger', onClick: () => { strokes.length = 0; markDirty(); req(); } }, { text: '取消', style: 'ghost' }] });
+          break;
+        case 'done': close(); break;
+      }
+    });
+    const onResize = () => { size(); clampView(); render(); };
+    window.addEventListener('resize', onResize);
+    function close() {
+      window.removeEventListener('resize', onResize);
+      ov.remove();
+      rebuildCache(); paint();
+    }
+    cv.style.cursor = 'crosshair';
+    size(); fitWidth(); clampView(); render();
+  }
   ta.addEventListener('input', markDirty);
 
   current.pad = { resize: layout };
