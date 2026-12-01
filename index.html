@@ -1736,7 +1736,8 @@ function buildIdentity(task) {
 
     <div class="label mt-6 mb-2">第二步｜挑一段報導，按下錄音朗讀</div>
     <p class="text-sm leading-loose tracking-wider text-[color:var(--ink-soft)] mb-3">
-      先小聲唸兩三遍再錄。找安靜的地方，iPad 離嘴巴大約一個手掌遠。最長 5 分鐘。</p>
+      先小聲唸兩三遍再錄。找安靜的地方，iPad 離嘴巴大約一個手掌遠。</p>
+    <div class="desc mb-3" style="font-size:19px;border-left-color:var(--vermilion)">⏱ 錄音請控制在 <b>3 分鐘以內</b>（超過 5 分鐘會自動停止）。</div>
     <div class="flex flex-wrap items-center gap-3">
       <button id="recBtn" type="button" class="btn btn-red" style="min-height:56px;min-width:150px">● 開始錄音</button>
       <span id="recTime" class="text-2xl font-black tracking-wider" style="font-variant-numeric:tabular-nums"></span>
@@ -1806,7 +1807,7 @@ function buildIdentity(task) {
   refreshTitle();
 
   /* ---- 錄音 ---- */
-  let mr = null, stream = null, chunks = [], t0 = 0, timer = null;
+  let mr = null, stream = null, chunks = [], t0 = 0, timer = null, warned3 = false;
   function showRecording() {
     if (rec.blob) {
       audio.src = rec.url;
@@ -1932,10 +1933,13 @@ function buildIdentity(task) {
     recBtn.classList.remove('btn-red'); recBtn.classList.add('btn-ink');
     recState.textContent = '錄音中…';
     playBox.classList.add('hidden');
-    recTime.textContent = '0:00';
+    recTime.textContent = '0:00'; recTime.style.color = ''; warned3 = false;
     timer = setInterval(() => {
       const s = (Date.now() - t0) / 1000;
       recTime.textContent = fmtSecs(s);
+      recTime.style.color = s >= 180 ? 'var(--vermilion)' : '';
+      if (s >= 180 && !warned3) { warned3 = true; toast('已經 3 分鐘了，唸完這一句就可以停止'); }
+      recState.textContent = s >= 180 ? '超過 3 分鐘囉' : '錄音中…';
       if (s >= MAX_SECS) { stopRec(); toast('已到 5 分鐘，自動停止'); }
     }, 250);
   }
