@@ -246,6 +246,24 @@
   .sync.wait { color: #8a6a2e; border-color: #c49a5a; background: #f7efdc; }
   .sync.fail { color: #b4442e; border-color: #b4442e; background: #f8e6e0; }
   #summaryImg { -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; }
+  /* ===== 關鍵字：拍照轉文字＋圈選 ===== */
+  .ocr-step { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:18px 0 8px; }
+  .ocr-seg { display:inline-flex; border:1px solid rgba(54,53,47,.35); border-radius:4px; overflow:hidden; }
+  .ocr-seg button { padding:0 14px; height:44px; font-weight:600; background:var(--paper-2); }
+  .ocr-seg button.active { background:var(--ink); color:var(--paper); }
+  .ocr-bar { height:10px; background:#e4dfd2; border-radius:99px; overflow:hidden; }
+  .ocr-bar > i { display:block; height:100%; width:0; background:var(--indigo); transition:width .3s; }
+  .ocr-text { background:#fbf8f1; border:1px solid rgba(54,53,47,.25); padding:16px 18px; font-size:21px; line-height:2.5;
+              max-height:52vh; overflow:auto; -webkit-overflow-scrolling:touch; word-break:break-all; }
+  .tok { border-radius:4px; padding:4px 1px; }
+  .tok.w { cursor:pointer; }
+  .tok.w:active { background:rgba(196,154,90,.25); }
+  .tok.sel { background:rgba(180,68,46,.08); border-top:2.5px solid var(--vermilion); border-bottom:2.5px solid var(--vermilion); border-radius:0; color:var(--vermilion); font-weight:900; }
+  .tok.sel.s0 { border-left:2.5px solid var(--vermilion); border-top-left-radius:999px; border-bottom-left-radius:999px; padding-left:8px; }
+  .tok.sel.s1 { border-right:2.5px solid var(--vermilion); border-top-right-radius:999px; border-bottom-right-radius:999px; padding-right:8px; }
+  .gnum { display:inline-block; font-size:13px; line-height:18px; min-width:18px; text-align:center; border-radius:99px;
+          background:var(--vermilion); color:#fff; font-weight:900; vertical-align:super; margin-right:2px; }
+  canvas.crop { width:100%; display:block; background:#fbf8f1; border:1px solid rgba(54,53,47,.25); touch-action:none; }
 </style>
 </head>
 <body class="flex flex-col items-center">
@@ -400,7 +418,7 @@ const TASKS = [
   { id: 1, title: '標題製造機', type: 'headline', wash: '#e6b8a6',
     desc: '先找到報紙上這篇報導的<b>原本標題</b>，一字不漏打出來；再幫它想一個<b>更吸睛的新標題</b>。' },
   { id: 2, title: '關鍵字 Tag', type: 'tags', wash: '#e3c48e',
-    desc: '找出這篇報導最重要的 <b>3 個關鍵字</b>，把它們變成 Hashtag。' },
+    desc: '拍下報紙上的這篇報導，讓 iPad <b>轉成文字</b>，再在文字裡<b>圈出 3 個最重要的關鍵字</b>，變成 Hashtag。' },
   { id: 3, title: '知音相惜', type: 'padlet', wash: '#a9c3c9', showGo: true,
     desc: '到 Padlet <b>聽一位同學的朗讀錄音</b>，並在貼文下方留言<b>具體稱讚</b>（例如：咬字清楚、語速剛好、很有感情）。' },
   { id: 4, title: '影像支援', type: 'aiimage', wash: '#b4c7a6',
@@ -1224,40 +1242,318 @@ function buildAiImage(task) {
 }
 
 /* =========================================================
-   type: tags（3 個 Hashtag）
+   type: tags（拍照 → 轉文字 → 圈 3 個關鍵字 → Hashtag）
    ========================================================= */
+const TESS_SRC = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+let ocrWorker = null, ocrLang = '', ocrOnLog = null;
+function loadScriptOnce(src) {
+  return new Promise((resolve, reject) => {
+    if ([...document.scripts].some(s => s.src === src) && window.Tesseract) return resolve();
+    const el = document.createElement('script');
+    el.src = src; el.onload = resolve; el.onerror = reject;
+    document.head.appendChild(el);
+  });
+}
+async function getOcrWorker(lang) {
+  if (!window.Tesseract) await loadScriptOnce(TESS_SRC);
+  if (ocrWorker && ocrLang === lang) return ocrWorker;
+  if (ocrWorker) { try { await ocrWorker.terminate(); } catch (_) {} ocrWorker = null; }
+  ocrWorker = await Tesseract.createWorker(lang, 1, { logger: m => ocrOnLog && ocrOnLog(m) });
+  ocrLang = lang;
+  return ocrWorker;
+}
+/* 中文 OCR 結果整理：去掉字和字之間多餘的空白、把報紙的斷行接回來 */
+function tidyOcr(t) {
+  const CJK = '\\u2E80-\\u9FFF\\uF900-\\uFAFF\\uFF00-\\uFFEF\\u3000-\\u303F';
+  const FW = { ',': '，', ';': '；', ':': '：', '!': '！', '?': '？', '(': '（', ')': '）' };
+  let s = String(t || '').replace(/\r/g, '');
+  s = s.replace(new RegExp(`([${CJK}])[ \\t]*([,;:!?()])[ \\t]*`, 'g'), (m, a, q) => a + FW[q]);
+  s = s.replace(new RegExp(`([${CJK}])[ \\t]+(?=[${CJK}])`, 'g'), '$1');
+  s = s.replace(new RegExp(`([${CJK}])\\n(?!\\n)`, 'g'), '$1');
+  s = s.replace(/\n{3,}/g, '\n\n').trim();
+  return s;
+}
+const zhSeg = (window.Intl && Intl.Segmenter) ? new Intl.Segmenter('zh-Hant', { granularity: 'word' }) : null;
+function tokenizeZh(text, charMode) {
+  const isW = (x) => /[\p{L}\p{N}]/u.test(x);
+  if (charMode || !zhSeg) return [...text].map(ch => ({ t: ch, w: isW(ch) }));
+  return [...zhSeg.segment(text)].map(x => ({ t: x.segment, w: !!x.isWordLike || isW(x.segment) }));
+}
+
 function buildTags(task) {
   const body = $('taskBody');
-  const saved = state.data[task.id] || ['', '', ''];
-  const box = document.createElement('div');
-  box.className = 'space-y-3';
-  box.innerHTML = [0,1,2].map(i => `
-    <label class="flex items-center gap-3">
-      <span class="w-10 shrink-0 text-center text-2xl font-black" style="color:var(--indigo)">#</span>
-      <input class="field tag-input" maxlength="15" autocomplete="off"
-             placeholder="關鍵字 ${KANJI_NUM[i+1]}" value="${esc(String(saved[i]).replace(/^#/, ''))}">
-    </label>`).join('');
-  body.appendChild(box);
+  const raw = state.data[task.id];
+  const saved = Array.isArray(raw) ? { tags: raw } : (raw || {});
+  let text = saved.text || '';
+  let sel = new Set(saved.sel || []);
+  let charMode = !!saved.charMode;
+  let vert = !!saved.vert;
+  let img = null, crop = null;           // crop：原圖座標 {x,y,w,h}
+  let editing = !text;
+  let busy = false;
 
-  const preview = document.createElement('div');
-  preview.className = 'mt-5 flex flex-wrap gap-2 min-h-[40px]';
-  body.appendChild(preview);
+  body.insertAdjacentHTML('beforeend', `
+    <div class="ocr-step"><span class="label">第一步｜拍下報導</span>
+      <label for="kwPhoto" class="btn btn-ochre" style="min-height:50px">拍照／選照片</label>
+      <input id="kwPhoto" type="file" accept="image/*" class="hidden">
+      <span class="ocr-seg" id="kwDir">
+        <button type="button" data-v="0">橫式報導</button><button type="button" data-v="1">直式報導</button>
+      </span>
+    </div>
+    <div id="kwCropBox" class="hidden">
+      <div class="text-sm tracking-wider mb-2 text-[color:var(--ink-soft)]">用手指在照片上<b>拉一個框</b>，只框住這篇報導，轉出來的文字會比較準。</div>
+      <canvas id="kwCrop" class="crop"></canvas>
+      <div class="flex flex-wrap items-center gap-3 mt-3">
+        <span class="label">第二步</span>
+        <button type="button" id="kwOcrBtn" class="btn btn-indigo" style="min-height:50px">轉成文字</button>
+        <button type="button" id="kwCropReset" class="size-btn" style="padding:0 12px">取消框選</button>
+      </div>
+      <div id="kwProg" class="hidden mt-3">
+        <div class="ocr-bar"><i id="kwBar"></i></div>
+        <div id="kwProgTxt" class="text-sm tracking-wider mt-1 text-[color:var(--ink-soft)]"></div>
+      </div>
+    </div>
 
-  const inputs = box.querySelectorAll('.tag-input');
+    <div class="ocr-step"><span class="label" id="kwStep3"></span>
+      <span style="flex:1"></span>
+      <button type="button" id="kwEditBtn" class="size-btn" style="padding:0 12px"></button>
+    </div>
+    <div id="kwTip" class="text-sm tracking-wider mb-2 text-[color:var(--ink-soft)]"></div>
+    <textarea id="kwText" class="field" rows="8" maxlength="3000" placeholder="照片轉好的文字會出現在這裡。\n沒辦法拍照的話，也可以自己把報導打（或貼）進來。"></textarea>
+    <div id="kwView" class="ocr-text"></div>
+    <div id="kwModeRow" class="flex flex-wrap items-center gap-3 mt-2">
+      <span class="text-sm tracking-wider text-[color:var(--ink-soft)]">圈的單位：</span>
+      <span class="ocr-seg" id="kwMode"><button type="button" data-v="0">一個詞</button><button type="button" data-v="1">一個字</button></span>
+      <button type="button" id="kwClear" class="size-btn" style="padding:0 12px">全部取消</button>
+    </div>
+
+    <div class="ocr-step"><span class="label">第四步｜確認你的 3 個 Hashtag（可以再修改）</span></div>
+    <div class="space-y-3" id="kwInputs">${[0,1,2].map(i => `
+      <label class="flex items-center gap-3">
+        <span class="w-10 shrink-0 text-center text-2xl font-black" style="color:var(--indigo)">#</span>
+        <input class="field tag-input" maxlength="15" autocomplete="off" placeholder="關鍵字 ${KANJI_NUM[i+1]}"
+               value="${esc(String((saved.tags || [])[i] || '').replace(/^#/, ''))}">
+      </label>`).join('')}
+    </div>
+    <div id="kwPreview" class="mt-5 flex flex-wrap gap-2 min-h-[40px]"></div>`);
+
+  const photo = $('kwPhoto'), cropBox = $('kwCropBox'), cv = $('kwCrop'), cx = cv.getContext('2d');
+  const ta = $('kwText'), view = $('kwView'), inputs = $('kwInputs').querySelectorAll('.tag-input');
+  const preview = $('kwPreview');
   const clean = (v) => v.replace(/[#＃\s]/g, '');
-  const refresh = () => {
+
+  /* ---- 橫式／直式、詞／字 切換 ---- */
+  const segSet = (el, on) => el.querySelectorAll('button').forEach(b => b.classList.toggle('active', (b.dataset.v === '1') === on));
+  segSet($('kwDir'), vert);
+  segSet($('kwMode'), charMode);
+  $('kwDir').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; vert = b.dataset.v === '1'; segSet($('kwDir'), vert); });
+  $('kwMode').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const v = b.dataset.v === '1'; if (v === charMode) return;
+    charMode = v; segSet($('kwMode'), charMode); sel.clear(); renderView(); syncInputs(); markDirty();
+  });
+
+  /* ---- 拍照與框選 ---- */
+  let disp = { s: 1, w: 0, h: 0 }, drag = null;
+  function drawCrop() {
+    if (!img) return;
+    const W = cv.parentElement.getBoundingClientRect().width;
+    const maxH = Math.max(260, window.innerHeight * 0.5);
+    const s = Math.min(W / img.width, maxH / img.height);
+    const dpr = window.devicePixelRatio || 1;
+    disp = { s, w: img.width * s, h: img.height * s };
+    cv.style.width = disp.w + 'px'; cv.style.height = disp.h + 'px'; cv.style.margin = '0 auto';
+    cv.width = Math.round(disp.w * dpr); cv.height = Math.round(disp.h * dpr);
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx.drawImage(img, 0, 0, disp.w, disp.h);
+    if (crop) {
+      const r = { x: crop.x * s, y: crop.y * s, w: crop.w * s, h: crop.h * s };
+      cx.fillStyle = 'rgba(30,30,30,.45)';
+      cx.beginPath(); cx.rect(0, 0, disp.w, disp.h); cx.rect(r.x, r.y, r.w, r.h); cx.fill('evenodd');
+      cx.strokeStyle = '#b4442e'; cx.lineWidth = 3; cx.setLineDash([10, 6]);
+      cx.strokeRect(r.x, r.y, r.w, r.h); cx.setLineDash([]);
+    }
+  }
+  const pt = (e) => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / disp.s, (e.clientY - b.top) / disp.s]; };
+  cv.addEventListener('pointerdown', e => { if (!img || busy) return; cv.setPointerCapture(e.pointerId); drag = pt(e); });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const [x, y] = pt(e);
+    const x0 = Math.max(0, Math.min(drag[0], x)), y0 = Math.max(0, Math.min(drag[1], y));
+    const x1 = Math.min(img.width, Math.max(drag[0], x)), y1 = Math.min(img.height, Math.max(drag[1], y));
+    crop = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    drawCrop();
+  });
+  const endDrag = () => { if (!drag) return; drag = null; if (crop && (crop.w * disp.s < 30 || crop.h * disp.s < 30)) crop = null; drawCrop(); };
+  cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
+  $('kwCropReset').addEventListener('click', () => { crop = null; drawCrop(); });
+  window.addEventListener('resize', drawCrop);
+
+  photo.addEventListener('change', () => {
+    const f = photo.files && photo.files[0]; if (!f) return;
+    const url = URL.createObjectURL(f);
+    const im = new Image();
+    im.onload = () => {
+      const max = 2600, s = Math.min(1, max / Math.max(im.width, im.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      img = c; crop = null;
+      cropBox.classList.remove('hidden');
+      requestAnimationFrame(drawCrop);
+      markDirty();
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); toast('這張照片打不開，請再拍一次'); };
+    im.src = url;
+    photo.value = '';
+  });
+
+  /* ---- 轉成文字（Tesseract，在 iPad 上執行，照片不會上傳） ---- */
+  function ocrCanvas() {
+    const r = crop || { x: 0, y: 0, w: img.width, h: img.height };
+    const k = Math.min(2, Math.max(1, 2400 / Math.max(r.w, r.h)));
+    const c = document.createElement('canvas');
+    c.width = Math.round(r.w * k); c.height = Math.round(r.h * k);
+    const x = c.getContext('2d');
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(img, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height);
+    // 灰階＋拉高對比
+    const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+    let lo = 255, hi = 0;
+    for (let i = 0; i < p.length; i += 4) { const g = (p[i] * .3 + p[i+1] * .59 + p[i+2] * .11); p[i] = g; if (g < lo) lo = g; if (g > hi) hi = g; }
+    const span = Math.max(40, hi - lo);
+    for (let i = 0; i < p.length; i += 4) { const g = Math.max(0, Math.min(255, (p[i] - lo) * 255 / span)); p[i] = p[i+1] = p[i+2] = g; }
+    x.putImageData(d, 0, 0);
+    return c;
+  }
+  const prog = $('kwProg'), bar = $('kwBar'), progTxt = $('kwProgTxt'), ocrBtn = $('kwOcrBtn');
+  ocrBtn.addEventListener('click', async () => {
+    if (!img || busy) return;
+    if (text.trim() && sel.size) {
+      const ok = await new Promise(r => showDialog({ icon: '換', wash: '#e3c48e', title: '要重新轉文字嗎？',
+        html: '重新轉文字後，剛剛圈好的關鍵字會<b>清掉</b>。', buttons: [
+          { text: '重新轉', style: 'primary', onClick: () => r(true) }, { text: '先不要', style: 'ghost', onClick: () => r(false) }] }));
+      if (!ok) return;
+    }
+    busy = true; ocrBtn.disabled = true; ocrBtn.textContent = '轉換中…';
+    prog.classList.remove('hidden'); bar.style.width = '3%';
+    progTxt.textContent = '準備中…第一次使用要下載中文字庫，約需 20～60 秒，請不要關掉畫面。';
+    ocrOnLog = (m) => {
+      if (m.status === 'recognizing text') { bar.style.width = Math.round(30 + m.progress * 70) + '%'; progTxt.textContent = `正在辨識文字… ${Math.round(m.progress * 100)}%`; }
+      else if (/load|download|init/i.test(m.status)) { bar.style.width = Math.round(3 + (m.progress || 0) * 27) + '%'; progTxt.textContent = '下載中文字庫中…（只有第一次比較久）'; }
+    };
+    try {
+      const lang = vert ? 'chi_tra_vert' : 'chi_tra';
+      const w = await getOcrWorker(lang);
+      await w.setParameters({ tessedit_pageseg_mode: vert ? '5' : '3' });
+      const { data } = await w.recognize(ocrCanvas());
+      const out = tidyOcr(data.text);
+      if (out.replace(/\s/g, '').length < 5) {
+        showDialog({ icon: '？', wash: '#e3c48e', title: '幾乎沒有認出字',
+          html: '可以試試：<br>・拍近一點、拍正、光線亮一點<br>・用手指<b>框住報導</b>再轉一次<br>・確認選的是<b>橫式</b>還是<b>直式</b>' });
+      } else {
+        text = out; ta.value = out; sel.clear(); editing = true; renderMode(); syncInputs(); markDirty();
+        toast('轉好了！先檢查有沒有認錯的字');
+      }
+      prog.classList.add('hidden');
+    } catch (err) {
+      progTxt.textContent = '';
+      prog.classList.add('hidden');
+      showDialog({ icon: '網', wash: '#e3c48e', title: '轉文字失敗',
+        html: '可能是網路不穩，請再按一次「轉成文字」。<br>還是不行的話，可以直接把報導<b>自己打進</b>文字框。' });
+    } finally {
+      ocrOnLog = null; busy = false; ocrBtn.disabled = false; ocrBtn.textContent = '轉成文字';
+    }
+  });
+
+  /* ---- 文字檢查／圈選 ---- */
+  let toks = [];
+  function groups() {
+    const out = []; let cur = null;
+    toks.forEach((tk, i) => {
+      if (sel.has(i)) { if (!cur) { cur = { start: i, end: i, t: '' }; out.push(cur); } cur.end = i; cur.t += tk.t; }
+      else cur = null;
+    });
+    out.forEach(g => g.t = g.t.replace(/\s/g, ''));
+    return out;
+  }
+  function renderView() {
+    toks = tokenizeZh(text, charMode);
+    [...sel].forEach(i => { if (!toks[i] || !toks[i].w) sel.delete(i); });
+    const gs = groups(), startOf = new Map(gs.map((g, n) => [g.start, n + 1]));
+    view.innerHTML = toks.map((tk, i) => {
+      if (tk.t === '\n') return '<br>';
+      if (!tk.w) return `<span class="tok">${esc(tk.t)}</span>`;
+      const on = sel.has(i);
+      const cls = ['tok', 'w'];
+      if (on) { cls.push('sel'); if (!sel.has(i - 1)) cls.push('s0'); if (!sel.has(i + 1)) cls.push('s1'); }
+      return `${startOf.has(i) ? `<span class="gnum">${startOf.get(i)}</span>` : ''}<span class="${cls.join(' ')}" data-i="${i}">${esc(tk.t)}</span>`;
+    }).join('');
+  }
+  view.addEventListener('click', e => {
+    const el = e.target.closest('.tok.w'); if (!el) return;
+    const i = +el.dataset.i;
+    if (sel.has(i)) sel.delete(i); else sel.add(i);
+    const gs = groups();
+    if (gs.length > 3) { sel.delete(i); toast('最多圈 3 個關鍵字，先點一下圈好的取消'); return; }
+    if (gs.some(g => g.t.length > 15)) { sel.delete(i); toast('一個關鍵字最多 15 個字'); return; }
+    const top = view.scrollTop; renderView(); view.scrollTop = top;
+    syncInputs(); markDirty();
+  });
+  $('kwClear').addEventListener('click', () => { sel.clear(); renderView(); syncInputs(); markDirty(); });
+
+  function syncInputs() {
+    const gs = groups();
+    inputs.forEach((inp, n) => inp.value = gs[n] ? gs[n].t : '');
+    refreshPreview();
+  }
+  function refreshPreview() {
     preview.innerHTML = [...inputs].map(i => clean(i.value)).filter(Boolean)
       .map(v => `<span class="hashtag">#${esc(v)}</span>`).join('');
-  };
-  inputs.forEach(inp => inp.addEventListener('input', () => { markDirty(); refresh(); }));
-  refresh();
+  }
+  inputs.forEach(inp => inp.addEventListener('input', () => { markDirty(); refreshPreview(); }));
+  ta.addEventListener('input', markDirty);
 
+  const editBtn = $('kwEditBtn');
+  function renderMode() {
+    const has = !!text.trim();
+    ta.style.display = editing ? '' : 'none';
+    view.classList.toggle('hidden', editing || !has);
+    $('kwModeRow').classList.toggle('hidden', editing || !has);
+    editBtn.classList.toggle('hidden', !has && editing);
+    $('kwStep3').textContent = editing ? '第三步｜檢查文字（認錯的字可以直接改）' : '第三步｜點文字，圈出 3 個關鍵字';
+    editBtn.textContent = editing ? '改好了，開始圈關鍵字 →' : '✏️ 修改文字';
+    editBtn.className = editing ? 'btn btn-ink' : 'size-btn';
+    editBtn.style.padding = '0 12px';
+    $('kwTip').innerHTML = editing
+      ? (has ? '對照報紙，把認錯的字改正確；不需要的字（廣告、別篇報導）可以刪掉。' : '')
+      : '點一下就圈起來，<b>相鄰的詞會自動連成一個關鍵字</b>（例如點「氣候」再點「變遷」→ #氣候變遷）；再點一次就取消。';
+    if (!editing) renderView();
+  }
+  editBtn.addEventListener('click', () => {
+    if (editing) {
+      const v = ta.value.trim();
+      if (v.replace(/\s/g, '').length < 5) { toast('文字太少了，先拍照轉文字，或自己打進來'); return; }
+      if (v !== text) { text = v; sel.clear(); syncInputs(); }
+      editing = false;
+    } else {
+      editing = true; ta.value = text;
+    }
+    renderMode();
+  });
+  ta.addEventListener('input', () => { if (!text && ta.value.trim().length >= 5) { editBtn.classList.remove('hidden'); } });
+  ta.value = text;
+  renderMode();
+  refreshPreview();
+
+  /* ---- 儲存 ---- */
   const validate = () => {
     const vals = [...inputs].map(i => clean(i.value));
     const emptyIdx = vals.findIndex(v => !v);
     if (emptyIdx !== -1) {
-      showDialog({ icon: '#', wash: '#e3c48e', title: '還差一點點', html: `請把 <b>3 個關鍵字</b>都填好喔。<br>（第 ${emptyIdx+1} 個還是空的）`,
-        buttons: [{ text: '好的', onClick: () => inputs[emptyIdx].focus() }] });
+      showDialog({ icon: '#', wash: '#e3c48e', title: '還差一點點',
+        html: `請圈好 <b>3 個關鍵字</b>喔。<br>（第 ${emptyIdx+1} 個還是空的）` });
       return null;
     }
     if (new Set(vals).size < 3) {
@@ -1267,7 +1563,9 @@ function buildTags(task) {
     return vals.map(v => '#' + v);
   };
   addFooterBtn('儲存', 'primary', () => {
-    const tags = validate(); if (tags) completeTask(task.id, tags);
+    const tags = validate(); if (!tags) return;
+    if (editing && ta.value.trim()) text = ta.value.trim();
+    completeTask(task.id, { tags, text, sel: [...sel], charMode, vert });
   }, 'flex-1 sm:flex-none sm:min-w-[160px]');
 }
 
@@ -1541,7 +1839,7 @@ function shrinkImage(dataURL, max = 900) {
 function contentText(task, data) {
   if (data === undefined || data === null) return '';
   switch (task.type) {
-    case 'tags':     return data.join(' ');
+    case 'tags':     return (Array.isArray(data) ? data : (data.tags || [])).join(' ');
     case 'text':     return data;
     case 'aiimage':  return `AI 指令：${data.prompt}`;
     case 'headline': return `原標題：${data.orig}\n新標題：${data.mine}`;
