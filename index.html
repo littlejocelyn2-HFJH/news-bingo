@@ -424,7 +424,7 @@ const TASKS = [
   { id: 4, title: '影像支援', type: 'aiimage', wash: '#b4c7a6',
     desc: '把這則新聞變成一張圖！寫一段<b>給 AI 的指令</b>，在 Padlet 用<b>「AI 影像」</b>產生圖片，貼到<b>「ai影像」</b>區段。' },
   { id: 5, title: '聲歷其境', type: 'identity', wash: '#d9b169',
-    desc: '請挑選報導中最精華的<b>「完整一段」</b>，錄下你的朗讀。' },
+    desc: '請挑選報導中最精華的<b>「完整一段」</b>，在這裡<b>錄下你的朗讀</b>，再上傳到 Padlet。' },
   { id: 6, title: '記者 OS', type: 'text', wash: '#9fb9cf',
     desc: '如果你是採訪這則新聞的記者，心裡會有什麼<b>碎碎念</b>？寫下來吧。',
     placeholder: '例如：現場也太熱了吧……' },
@@ -1652,35 +1652,198 @@ function buildPadlet(task) {
 /* =========================================================
    type: identity（中央第 5 格）
    ========================================================= */
+/* 錄音只放在記憶體（關掉分頁就沒了），重開這一格時還在 */
+const rec = { blob: null, url: '', mime: '', secs: 0, saved: false };
+function pickAudioMime() {
+  if (!window.MediaRecorder) return '';
+  for (const m of ['audio/mp4', 'audio/aac', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg']) {
+    try { if (MediaRecorder.isTypeSupported(m)) return m; } catch (_) {}
+  }
+  return '';
+}
+const audioExt = (mime) => /mp4|aac|m4a/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : 'webm';
+const fmtSecs = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
 function buildIdentity(task) {
   const body = $('taskBody');
   const id = state.identity || { cls: '', seat: '', name: '' };
+  const MAX_SECS = 180;
 
   const form = document.createElement('div');
   form.innerHTML = `
+    <div class="label mb-3">第一步｜填寫你的資料</div>
     <div class="grid grid-cols-2 gap-5 mb-4">
       <label class="block"><span class="label">班級</span>
         <input id="idCls" class="field" inputmode="numeric" maxlength="4" placeholder="例如 701" value="${esc(id.cls)}"></label>
       <label class="block"><span class="label">座號</span>
         <input id="idSeat" class="field" inputmode="numeric" maxlength="2" placeholder="例如 5" value="${esc(id.seat)}"></label>
     </div>
-    <label class="block mb-6"><span class="label">姓名</span>
+    <label class="block mb-3"><span class="label">姓名</span>
       <input id="idName" class="field" maxlength="10" placeholder="例如 王小明" value="${esc(id.name)}"></label>
-    <button id="genBtn" type="button" class="btn btn-ochre w-full">產生專屬標題</button>
-    <div id="titleBox" class="hidden mt-5 p-5 text-center" style="border:1px solid var(--ink); background:var(--paper-2)">
-      <div class="label mb-2">你的 Padlet 貼文標題</div>
-      <div id="titleText" class="text-2xl font-black break-all tracking-wider" style="user-select:text;-webkit-user-select:text"></div>
+    <div id="titleBox" class="p-4 text-center" style="border:1px dashed rgba(54,53,47,.4); background:var(--paper-2)">
+      <div class="text-sm tracking-wider text-[color:var(--ink-soft)]">你的錄音貼文標題（到 Padlet 貼上用）</div>
+      <div id="titleText" class="text-xl font-black break-all tracking-wider mt-1" style="user-select:text;-webkit-user-select:text"></div>
     </div>
-    <p class="mt-4 text-sm leading-loose tracking-wider text-[color:var(--ink-soft)]">
-      按下方按鈕會自動複製標題並開啟 Padlet，請在<b>「${esc(RECORD_SECTION)}」</b>區段按 ＋，貼上標題，再上傳你的朗讀錄音。</p>
+
+    <div class="label mt-6 mb-2">第二步｜挑一段報導，按下錄音朗讀</div>
+    <p class="text-sm leading-loose tracking-wider text-[color:var(--ink-soft)] mb-3">
+      先小聲唸兩三遍再錄。找安靜的地方，iPad 離嘴巴大約一個手掌遠。最長 3 分鐘。</p>
+    <div class="flex flex-wrap items-center gap-3">
+      <button id="recBtn" type="button" class="btn btn-red" style="min-height:56px;min-width:150px">● 開始錄音</button>
+      <span id="recTime" class="text-2xl font-black tracking-wider" style="font-variant-numeric:tabular-nums"></span>
+      <span id="recState" class="text-sm tracking-wider text-[color:var(--ink-soft)]"></span>
+    </div>
+    <div id="playBox" class="hidden mt-4">
+      <audio id="recAudio" controls style="width:100%"></audio>
+      <div class="text-sm tracking-wider mt-2 text-[color:var(--ink-soft)]">先聽一遍，不滿意可以按「重新錄音」。</div>
+    </div>
+
+    <div class="label mt-6 mb-2">第三步｜存檔，再貼到 Padlet</div>
+    <div class="flex flex-wrap items-center gap-3">
+      <button id="saveRecBtn" type="button" class="btn btn-ochre" style="min-height:50px" disabled>① 儲存錄音檔</button>
+      <span id="saveRecHint" class="text-sm tracking-wider text-[color:var(--ink-soft)]"></span>
+    </div>
+    <p class="mt-3 text-sm leading-loose tracking-wider text-[color:var(--ink-soft)]">
+      ② 按最下方「複製標題並前往 Padlet」→ 在<b>「${esc(RECORD_SECTION)}」</b>區段按 <b>＋</b> → <b>上傳</b>剛存的錄音檔 → 標題<b>長按貼上</b> → 發布。</p>
   `;
   body.appendChild(form);
 
   const cls = $('idCls'), seat = $('idSeat'), name = $('idName');
+  const recBtn = $('recBtn'), recTime = $('recTime'), recState = $('recState');
+  const playBox = $('playBox'), audio = $('recAudio'), saveBtn = $('saveRecBtn'), saveHint = $('saveRecHint');
   let generated = null;
 
-  const goBtn = addFooterBtn('複製標題並前往 Padlet ↗', 'success', () => {
-    if (!generated) return;
+  /* ---- 身分 → 標題（邊打邊產生） ---- */
+  function readIdentity() {
+    const c = cls.value.trim(), s = seat.value.trim(), n = name.value.trim();
+    if (!/^\d{3,4}$/.test(c) || !s || Number(s) < 1 || Number(s) > 50 || !n) return null;
+    const seat2 = s.padStart(2, '0');
+    return { cls: c, seat: seat2, name: n, label: `${c}-${seat2} ${n} - 讀報錄音` };
+  }
+  function refreshTitle() {
+    generated = readIdentity();
+    $('titleText').textContent = generated ? generated.label : '（填好班級、座號、姓名就會出現）';
+    $('titleText').style.color = generated ? 'var(--ink)' : '#b3ad9f';
+  }
+  function identityProblem() {
+    const c = cls.value.trim(), s = seat.value.trim(), n = name.value.trim();
+    const missing = [];
+    if (!c) missing.push('班級'); if (!s) missing.push('座號'); if (!n) missing.push('姓名');
+    if (missing.length) return { icon: '名', title: '資料還沒填完整', html: `請填寫：<b>${missing.join('、')}</b>` };
+    if (!/^\d{3,4}$/.test(c)) return { icon: '班', title: '班級格式怪怪的', html: '班級請輸入 3 位數字，例如 <b>701</b>。' };
+    if (Number(s) < 1 || Number(s) > 50) return { icon: '號', title: '座號怪怪的', html: '座號請輸入 1～50 之間的數字。' };
+    return null;
+  }
+  [cls, seat, name].forEach(inp => inp.addEventListener('input', () => {
+    markDirty();
+    if (inp !== name) inp.value = inp.value.replace(/[^\d]/g, '');
+    refreshTitle();
+  }));
+  refreshTitle();
+
+  /* ---- 錄音 ---- */
+  let mr = null, stream = null, chunks = [], t0 = 0, timer = null;
+  function showRecording() {
+    if (rec.blob) {
+      audio.src = rec.url;
+      playBox.classList.remove('hidden');
+      recTime.textContent = fmtSecs(rec.secs);
+      recState.textContent = '錄好了';
+      recBtn.textContent = '↻ 重新錄音';
+      saveBtn.disabled = false;
+      saveHint.textContent = rec.saved ? '✓ 已儲存' : '還沒儲存';
+    } else {
+      playBox.classList.add('hidden');
+      recTime.textContent = ''; recState.textContent = '';
+      recBtn.textContent = '● 開始錄音';
+      saveBtn.disabled = true; saveHint.textContent = '錄好才能儲存';
+    }
+  }
+  function stopRec() {
+    if (mr && mr.state !== 'inactive') mr.stop();
+  }
+  async function startRec() {
+    const mime = pickAudioMime();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      showDialog({ icon: '錄', wash: '#d9b169', title: '這台裝置不能在網頁錄音',
+        html: '可以改用 Padlet 內建的錄音：<br>在 Padlet 按 ＋ → ⋯ → <b>「錄音」</b>，直接錄。' });
+      return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    } catch (e) {
+      showDialog({ icon: '麥', wash: '#d9b169', title: '沒有拿到麥克風',
+        html: '請在跳出的視窗按<b>「允許」</b>。<br>如果沒跳出來：到 iPad「設定」→ Safari → 麥克風，改成「詢問」或「允許」，再重新整理這一頁。' });
+      return;
+    }
+    chunks = [];
+    try { mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream); }
+    catch (_) { mr = new MediaRecorder(stream); }
+    mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    mr.onstop = () => {
+      clearInterval(timer);
+      stream.getTracks().forEach(t => t.stop());
+      const type = mr.mimeType || mime || 'audio/mp4';
+      const secs = (Date.now() - t0) / 1000;
+      recBtn.classList.remove('btn-ink'); recBtn.classList.add('btn-red');
+      if (!chunks.length || secs < 1) { recState.textContent = '太短了，再錄一次'; recBtn.textContent = '● 開始錄音'; return; }
+      if (rec.url) URL.revokeObjectURL(rec.url);
+      rec.blob = new Blob(chunks, { type: type.split(';')[0] });
+      rec.url = URL.createObjectURL(rec.blob);
+      rec.mime = rec.blob.type; rec.secs = secs; rec.saved = false;
+      markDirty();
+      showRecording();
+    };
+    mr.start(1000);
+    t0 = Date.now();
+    recBtn.textContent = '■ 停止錄音';
+    recBtn.classList.remove('btn-red'); recBtn.classList.add('btn-ink');
+    recState.textContent = '錄音中…';
+    playBox.classList.add('hidden');
+    recTime.textContent = '0:00';
+    timer = setInterval(() => {
+      const s = (Date.now() - t0) / 1000;
+      recTime.textContent = fmtSecs(s);
+      if (s >= MAX_SECS) { stopRec(); toast('已到 3 分鐘，自動停止'); }
+    }, 250);
+  }
+  recBtn.addEventListener('click', () => {
+    if (mr && mr.state === 'recording') { stopRec(); return; }
+    if (rec.blob) {
+      showDialog({ icon: '錄', wash: '#d9b169', title: '要重新錄音嗎？', html: '剛剛的錄音會被<b>蓋掉</b>。',
+        buttons: [{ text: '重新錄', style: 'danger', onClick: startRec }, { text: '先不要', style: 'ghost' }] });
+      return;
+    }
+    startRec();
+  });
+  // 關掉這一格時，如果還在錄就停掉
+  const closeBtn = $('taskClose');
+  const onClose = () => { if (mr && mr.state === 'recording') stopRec(); closeBtn.removeEventListener('click', onClose); };
+  closeBtn.addEventListener('click', onClose);
+
+  /* ---- 儲存錄音檔 ---- */
+  saveBtn.addEventListener('click', async () => {
+    if (!rec.blob) return;
+    const who = (generated && generated.label.replace(/ - 讀報錄音$/, '').replace(/\s+/g, '_')) || '我的';
+    const fname = `${who}_讀報錄音.${audioExt(rec.mime)}`;
+    const file = new File([rec.blob], fname, { type: rec.mime });
+    const done = () => { rec.saved = true; saveHint.textContent = '✓ 已儲存'; };
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: fname });
+        done(); toast('已存好，接著按「複製標題並前往 Padlet」');
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+    const a = document.createElement('a');
+    a.href = rec.url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+    done(); toast('錄音檔已下載');
+  });
+
+  /* ---- 前往 Padlet（同時完成身分登記） ---- */
+  function goPadlet() {
     copyText(generated.label);
     openPadlet('record');
     const firstTime = !state.done.has(5);
@@ -1692,48 +1855,35 @@ function buildIdentity(task) {
           icon: '聲', wash: '#d9b169',
           title: firstTime ? '身分登記完成' : '資料已更新',
           html: `標題已複製：<br><b style="color:var(--ink);font-size:20px">${esc(generated.label)}</b><br><br>
-                 到 Padlet 的<b>「${esc(RECORD_SECTION)}」</b>區段按 ＋ 新增貼文，<b>貼上標題</b>並上傳錄音。<br>${firstTime ? '其他 8 格任務已經解鎖。' : ''}
+                 到 Padlet 的<b>「${esc(RECORD_SECTION)}」</b>區段按 ＋ →
+                 ${rec.blob ? '<b>上傳</b>剛存的錄音檔' : '用 Padlet 的<b>錄音</b>功能錄下朗讀'} → 標題<b>長按貼上</b> → 發布。<br>${firstTime ? '其他 8 格任務已經解鎖。' : ''}
                  <div class="text-sm mt-2">（若貼不上，請照上方標題手動輸入）</div>`,
           buttons: [{ text: '開始闖關', style: 'gold' }]
         });
       }
     }, 900);
+  }
+  addFooterBtn('② 複製標題並前往 Padlet ↗', 'success', () => {
+    const bad = identityProblem();
+    if (bad) { showDialog({ icon: bad.icon, wash: '#d9b169', title: bad.title, html: bad.html }); return; }
+    generated = readIdentity();
+    if (mr && mr.state === 'recording') { toast('先按「停止錄音」'); return; }
+    if (!rec.blob) {
+      showDialog({ icon: '錄', wash: '#d9b169', title: '還沒錄音喔',
+        html: '建議先在這裡按<b>「開始錄音」</b>錄好、存檔。<br>沒辦法錄的話，也可以到 Padlet 用它的錄音功能。',
+        buttons: [{ text: '回去錄音', style: 'primary' }, { text: '到 Padlet 錄', style: 'ghost', onClick: goPadlet }] });
+      return;
+    }
+    if (!rec.saved) {
+      showDialog({ icon: '存', wash: '#d9b169', title: '錄音檔還沒儲存',
+        html: '先按<b>「① 儲存錄音檔」</b>，到 Padlet 才找得到檔案上傳。',
+        buttons: [{ text: '好，先存檔', style: 'primary' }, { text: '已經存了', style: 'ghost', onClick: goPadlet }] });
+      return;
+    }
+    goPadlet();
   }, 'flex-1');
-  goBtn.disabled = true;
 
-  [cls, seat, name].forEach(inp => inp.addEventListener('input', () => {
-    markDirty();
-    if (inp !== name) inp.value = inp.value.replace(/[^\d]/g, '');
-    generated = null; goBtn.disabled = true;
-    $('titleBox').classList.add('hidden');
-  }));
-
-  $('genBtn').addEventListener('click', () => {
-    const c = cls.value.trim(), s = seat.value.trim(), n = name.value.trim();
-    const missing = [];
-    if (!c) missing.push('班級');
-    if (!s) missing.push('座號');
-    if (!n) missing.push('姓名');
-    if (missing.length) {
-      showDialog({ icon: '名', wash: '#d9b169', title: '資料還沒填完整', html: `請填寫：<b>${missing.join('、')}</b>` });
-      return;
-    }
-    if (!/^\d{3,4}$/.test(c)) {
-      showDialog({ icon: '班', wash: '#d9b169', title: '班級格式怪怪的', html: '班級請輸入 3 位數字，例如 <b>701</b>。' });
-      return;
-    }
-    if (Number(s) < 1 || Number(s) > 50) {
-      showDialog({ icon: '號', wash: '#d9b169', title: '座號怪怪的', html: '座號請輸入 1～50 之間的數字。' });
-      return;
-    }
-    const seat2 = s.padStart(2, '0');
-    generated = { cls: c, seat: seat2, name: n, label: `${c}-${seat2} ${n} - 讀報錄音` };
-    $('titleText').textContent = generated.label;
-    $('titleBox').classList.remove('hidden');
-    goBtn.disabled = false;
-  });
-
-  if (state.identity) $('genBtn').click();
+  showRecording();
 }
 
 /* ---------- Padlet 相關 ---------- */
