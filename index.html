@@ -1828,21 +1828,27 @@ function buildIdentity(task) {
   /* ---- 麥克風選擇：避開「立體聲混音」這類會錄到電腦本身聲音（音樂）的裝置 ---- */
   const LOOPBACK = /stereo mix|立體聲混音|立体声混音|混音|what u hear|wave out|loopback|cable output|virtual|vb-audio|voicemeeter|blackhole|soundflower|監聽/i;
   const micSel = $('micSel');
-  const MIC_KEY = 'newsBingo.mic';
+  micSel.addEventListener('change', () => { micChosen = micSel.value === 'default' ? '' : micSel.value; });
   async function listMics() {
     try { return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput'); } catch (_) { return []; }
   }
   async function fillMicSel(currentId) {
     const mics = await listMics();
     if (mics.length < 2) { $('micRow').classList.add('hidden'); return; }
-    micSel.innerHTML = mics.map((m, i) => `<option value="${esc(m.deviceId)}">${esc(m.label || ('麥克風 ' + (i + 1)))}${LOOPBACK.test(m.label) ? '（電腦內部聲音，不要選）' : ''}</option>`).join('');
-    if (currentId) micSel.value = currentId;
+    // 「預設」排第一個，其餘照原順序
+    const rank = (m) => m.deviceId === 'default' ? 0 : m.deviceId === 'communications' ? 2 : 1;
+    mics.sort((a, b) => rank(a) - rank(b));
+    micSel.innerHTML = mics.map((m, i) => {
+      const lbl = m.deviceId === 'default' ? `預設麥克風（建議）${m.label ? '－' + m.label.replace(/^(預設|Default)\s*-\s*/i, '') : ''}` : (m.label || ('麥克風 ' + (i + 1)));
+      return `<option value="${esc(m.deviceId)}">${esc(lbl)}${LOOPBACK.test(m.label) && m.deviceId !== 'default' ? '（電腦內部聲音，不要選）' : ''}</option>`;
+    }).join('');
+    micSel.value = currentId && [...micSel.options].some(o => o.value === currentId) ? currentId : micSel.options[0].value;
     $('micRow').classList.remove('hidden');
   }
-  micSel.addEventListener('change', () => { try { localStorage.setItem(MIC_KEY, micSel.value); } catch (_) {} });
+  let micChosen = '';   // 學生自己換過才用別的，否則一律用預設
   async function getMicStream() {
     const base = { echoCancellation: true, noiseSuppression: true };
-    let want = micSel.value || (() => { try { return localStorage.getItem(MIC_KEY) || ''; } catch (_) { return ''; } })();
+    const want = micChosen;
     let st = await navigator.mediaDevices.getUserMedia({ audio: want ? { ...base, deviceId: { exact: want } } : base })
       .catch(() => navigator.mediaDevices.getUserMedia({ audio: base }));
     let tr = st.getAudioTracks()[0];
@@ -1855,7 +1861,7 @@ function buildIdentity(task) {
         tr = st.getAudioTracks()[0];
       }
     }
-    await fillMicSel(tr && tr.getSettings ? tr.getSettings().deviceId : '');
+    await fillMicSel(micChosen || (tr && LOOPBACK.test(tr.label || '') ? (tr.getSettings ? tr.getSettings().deviceId : '') : 'default'));
     return st;
   }
   let meterCtx = null, meterRAF = 0, quietSince = 0;
