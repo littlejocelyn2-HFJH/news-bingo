@@ -261,6 +261,23 @@
   .ze-tip { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%);
             background: rgba(30,30,28,.72); color: #fff; padding: 8px 16px; border-radius: 99px; font-size: 15px;
             letter-spacing: .05em; pointer-events: none; white-space: nowrap; }
+  /* ===== 句型填空 ===== */
+  .frame { font-size: 20px; line-height: 2.7; letter-spacing: .04em; }
+  .blank { display: inline-block; vertical-align: baseline; border: none; border-bottom: 2px solid var(--ink); background: rgba(255,255,255,.7);
+           padding: 2px 8px; margin: 0 4px; font-size: 20px; font-family: inherit; color: var(--indigo); font-weight: 700;
+           width: 9em; max-width: 100%; border-radius: 3px 3px 0 0; line-height: 1.6; }
+  .blank.w-long { width: 16em; } .blank.w-short { width: 6em; }
+  .blank:focus { outline: none; background: #fff; border-bottom-color: var(--indigo); }
+  .blank::placeholder { color: #b3ad9f; font-weight: 400; }
+  .frame-step { border-left: 4px solid var(--ochre); padding: 4px 0 4px 16px; margin-bottom: 18px; }
+  .frame-step.opt { border-left-color: #cfcac0; }
+  .tagline { font-size: 15px; font-weight: 900; letter-spacing: .1em; padding: 2px 10px; border-radius: 99px; background: var(--ochre); color: #2d2414; margin-right: 6px; }
+  .frame-step.opt .tagline { background: #e4dfd2; color: var(--ink-soft); }
+  .guide { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px; }
+  .guide > div { background: #fff; border: 1px solid rgba(54,53,47,.18); border-radius: 6px; padding: 12px 14px; font-size: 17px; line-height: 1.8; }
+  .guide b.t { display: block; font-size: 19px; margin-bottom: 2px; }
+  @media (max-width: 640px) { .guide { grid-template-columns: 1fr; } }
+  .preview-box { background: #fff; border: 1px dashed rgba(54,53,47,.4); padding: 14px 16px; font-size: 19px; line-height: 1.9; border-radius: 4px; }
   /* ===== 字放大（iPad 好讀） ===== */
   .panel-body .text-sm, #wallModal .text-sm, .panel-body p.text-sm { font-size: 18px !important; line-height: 1.8 !important; color: #55524a !important; letter-spacing: .05em !important; }
   #dlgMsg { font-size: 20px; }
@@ -486,17 +503,14 @@ const TASKS = [
     desc: '把這則新聞變成一張圖！寫一段<b>給 AI 的指令</b>，在 Padlet 用<b>「AI 影像」</b>產生圖片，貼到<b>「ai影像」</b>區段。' },
   { id: 5, title: '聲歷其境', type: 'identity', wash: '#d9b169',
     desc: '請挑選報導中最精華的<b>「完整一段」</b>，在這裡<b>錄下你的朗讀</b>，交出後會放上全班的<b>聲音展示牆</b>。' },
-  { id: 6, title: '記者 OS', type: 'text', wash: '#9fb9cf',
-    desc: '如果你是採訪這則新聞的記者，心裡會有什麼<b>碎碎念</b>？寫下來吧。',
-    placeholder: '例如：現場也太熱了吧……' },
-  { id: 7, title: '靈魂拷問', type: 'text', wash: '#b7aac4',
-    desc: '對這則新聞提出<b>一個好問題</b>。（不能只用「是／不是」回答的問題更好。）',
-    placeholder: '例如：為什麼……？如果……會怎樣？' },
+  { id: 6, title: '記者筆記', type: 'notes', wash: '#9fb9cf',
+    desc: '化身採訪記者，從報導裡找出這則新聞的<b>人</b>、<b>事</b>與<b>結果</b>，寫成一頁採訪筆記。' },
+  { id: 7, title: '事實與觀點', type: 'factop', wash: '#b7aac4',
+    desc: '新聞裡有可以查證的<b>客觀事實</b>，也有某個人的<b>觀點</b>。把它們分清楚，讀新聞才不會被帶著走。' },
   { id: 8, title: '畫重點', type: 'photo', wash: '#d9a5a0',
     desc: '拍下報紙上的這篇報導，用<b>螢光筆</b>在照片上畫出<b>最重要的一句話</b>，再把這句話打出來，最後傳到 Padlet。' },
-  { id: 9, title: '生活連線', type: 'text', wash: '#c2b38f',
-    desc: '這則新聞讓你聯想到生活中的什麼事？用<b>一句話</b>寫下你的生活聯想。',
-    placeholder: '例如：這讓我想到上次我們家……' },
+  { id: 9, title: '生活連線', type: 'life', wash: '#c2b38f',
+    desc: '把新聞帶進自己的生活：說出你的<b>感受</b>，再想一個<b>做得到的小行動</b>。' },
 ];
 
 const LINES = [[1,2,3],[4,5,6],[7,8,9],[1,4,7],[2,5,8],[3,6,9],[1,5,9],[3,5,7]];
@@ -659,7 +673,7 @@ function openTask(id) {
   descBox.innerHTML = task.desc;
   $('taskBody').appendChild(descBox);
 
-  ({ listen: buildListen, canvas: buildCanvas, tags: buildTags, text: buildText, padlet: buildPadlet, identity: buildIdentity, headline: buildHeadline, photo: buildPhoto, aiimage: buildAiImage })[task.type](task);
+  ({ notes: buildNotes, factop: buildFactOp, life: buildLife, listen: buildListen, canvas: buildCanvas, tags: buildTags, text: buildText, padlet: buildPadlet, identity: buildIdentity, headline: buildHeadline, photo: buildPhoto, aiimage: buildAiImage })[task.type](task);
 }
 
 function closeTaskModal(force = false) {
@@ -1803,6 +1817,170 @@ function buildText(task) {
 }
 
 /* =========================================================
+   小工具：複選詞卡、對話框
+   ========================================================= */
+function chipGroup(el, opts, picked, { single = false, onChange } = {}) {
+  let sel = new Set(picked || []);
+  el.innerHTML = opts.map(o => `<button type="button" class="size-btn chip ${sel.has(o) ? 'active' : ''}" style="padding:0 14px" data-v="${esc(o)}">${esc(o)}</button>`).join('');
+  el.addEventListener('click', e => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    const v = b.dataset.v;
+    if (single) { sel = new Set(sel.has(v) ? [] : [v]); }
+    else if (sel.has(v)) sel.delete(v); else sel.add(v);
+    el.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', sel.has(c.dataset.v)));
+    markDirty(); onChange && onChange();
+  });
+  return () => [...sel];
+}
+const warn = (wash, icon, title, html, el) => showDialog({ icon, wash, title, html, buttons: [{ text: '好的', onClick: () => el && el.focus && el.focus() }] });
+
+/* =========================================================
+   type: notes（記者筆記：人、事、結果）
+   ========================================================= */
+function buildNotes(task) {
+  const body = $('taskBody');
+  const sv = typeof state.data[task.id] === 'object' && state.data[task.id] || {};
+  body.insertAdjacentHTML('beforeend', `
+    <div class="desc mb-5" style="font-size:18px;border-left-color:var(--indigo)">
+      📝 小訣竅：新聞的<b>第一段</b>通常就把人、事、結果交代清楚了，先從第一段找！</div>
+    <label class="block mb-5"><span class="label">👤 人｜這則新聞的主角是誰？</span>
+      <input id="nWho" class="field" maxlength="30" autocomplete="off" placeholder="例如：誠品書店、一群國中生、臺北市政府" value="${esc(sv.who || '')}"></label>
+    <label class="block mb-5"><span class="label">📌 事｜發生了什麼事？</span>
+      <textarea id="nWhat" class="field" rows="2" maxlength="80" placeholder="用自己的話，一兩句說清楚">${esc(sv.what || '')}</textarea></label>
+    <label class="block mb-5"><span class="label">🎯 結果｜後來怎麼了？造成什麼影響？</span>
+      <textarea id="nResult" class="field" rows="2" maxlength="80" placeholder="例如：《台灣漫遊錄》登上榜首">${esc(sv.result || '')}</textarea></label>
+    <div class="grid grid-cols-2 gap-4 mb-5">
+      <label class="block"><span class="label">🕒 時間（找得到再填）</span>
+        <input id="nWhen" class="field" maxlength="20" autocomplete="off" placeholder="例如：2026 年" value="${esc(sv.when || '')}"></label>
+      <label class="block"><span class="label">📍 地點（找得到再填）</span>
+        <input id="nWhere" class="field" maxlength="20" autocomplete="off" placeholder="例如：臺北" value="${esc(sv.where || '')}"></label>
+    </div>
+    <div class="label">我的一句話新聞</div>
+    <div id="nPreview" class="preview-box"></div>`);
+  const f = { who: $('nWho'), what: $('nWhat'), result: $('nResult'), when: $('nWhen'), where: $('nWhere') };
+  const v = (k) => f[k].value.trim();
+  const refresh = () => {
+    const head = [v('when'), v('where')].filter(Boolean).join('，');
+    $('nPreview').innerHTML = v('who') || v('what') || v('result')
+      ? esc(`${head ? head + '，' : ''}${v('who') || '（人）'}${v('what') || '（事）'}，結果${v('result') || '（結果）'}。`).replace(/。。$/, '。')
+      : '<span style="color:#9a958a">填好上面的欄位，這裡會自動組成一句話新聞</span>';
+  };
+  Object.values(f).forEach(i => i.addEventListener('input', () => { markDirty(); refresh(); }));
+  refresh();
+  addFooterBtn('儲存', 'primary', () => {
+    const W = task.wash;
+    if (v('who').length < 2) return warn(W, '人', '還差「人」', '這則新聞的主角是誰？<br>可以是人、團體或機關。', f.who);
+    if (v('what').length < 4) return warn(W, '事', '還差「事」', '請用一兩句話寫出發生了什麼事。', f.what);
+    if (v('result').length < 4) return warn(W, '果', '還差「結果」', '後來怎麼了？造成什麼影響？', f.result);
+    completeTask(task.id, { who: v('who'), what: v('what'), result: v('result'), when: v('when'), where: v('where') });
+  }, 'flex-1 sm:flex-none sm:min-w-[160px]');
+}
+
+/* =========================================================
+   type: factop（事實與觀點）
+   ========================================================= */
+function buildFactOp(task) {
+  const body = $('taskBody');
+  const sv = typeof state.data[task.id] === 'object' && state.data[task.id] || {};
+  body.insertAdjacentHTML('beforeend', `
+    <div class="guide">
+      <div><b class="t" style="color:var(--indigo)">✔ 客觀事實</b>
+        可以<b>查證</b>，誰去看都一樣。<br>常有：數字、時間、地點、誰做了什麼。<br>
+        <span style="color:var(--ink-soft)">例：誠品公布 2026 年度暢銷書榜。</span></div>
+      <div><b class="t" style="color:var(--vermilion)">💬 觀點</b>
+        某個人的<b>想法或感受</b>，別人可能不同意。<br>常有：認為、應該、可能、令人……、最……。<br>
+        <span style="color:var(--ink-soft)">例：現代人想要<b>擺脫內耗</b>。</span></div>
+    </div>
+    <div class="frame-step">
+      <div class="label"><span class="tagline">一</span>從報導中抄一句「客觀事實」</div>
+      <textarea id="fFact" class="field" rows="2" maxlength="100" placeholder="照著報導抄下來">${esc(sv.fact || '')}</textarea>
+      <div class="text-sm mt-3 mb-2">我怎麼知道它是事實？（可複選）</div>
+      <div id="fWhy" class="flex flex-wrap gap-2"></div>
+    </div>
+    <div class="frame-step" style="border-left-color:var(--vermilion)">
+      <div class="label"><span class="tagline" style="background:var(--vermilion);color:#fff">二</span>找出一個「觀點用語」</div>
+      <input id="fOp" class="field" maxlength="30" autocomplete="off" placeholder="帶有想法、感受或評價的詞，例如：擺脫內耗、令人憂心" value="${esc(sv.op || '')}">
+      <div class="text-sm mt-3 mb-2">這是誰的觀點？</div>
+      <div id="fWho" class="flex flex-wrap gap-2"></div>
+      <div class="text-sm mt-3 mb-2">我怎麼知道它是觀點？（可複選）</div>
+      <div id="fOpWhy" class="flex flex-wrap gap-2"></div>
+    </div>`);
+  const getWhy = chipGroup($('fWhy'), ['有數字', '有時間或地點', '說出誰做了什麼', '可以查證'], sv.factWhy);
+  const getWho = chipGroup($('fWho'), ['記者', '受訪者', '專家', '不確定'], sv.opWho ? [sv.opWho] : [], { single: true });
+  const getOpWhy = chipGroup($('fOpWhy'), ['表達感受', '有評價（好／壞）', '有「認為、應該、可能」', '每個人看法可能不同'], sv.opWhy);
+  const fact = $('fFact'), op = $('fOp');
+  [fact, op].forEach(i => i.addEventListener('input', markDirty));
+  addFooterBtn('儲存', 'primary', () => {
+    const W = task.wash;
+    if (fact.value.trim().length < 6) return warn(W, '實', '還差客觀事實', '請從報導中<b>抄一句</b>客觀事實。', fact);
+    if (!getWhy().length) return warn(W, '實', '怎麼判斷的？', '請選出你判斷它是<b>事實</b>的理由（至少一個）。');
+    if (op.value.trim().length < 2) return warn(W, '觀', '還差觀點用語', '請找出一個帶有想法、感受或評價的詞。', op);
+    if (!getWho().length) return warn(W, '觀', '這是誰的觀點？', '請選一個：記者、受訪者、專家或不確定。');
+    if (!getOpWhy().length) return warn(W, '觀', '怎麼判斷的？', '請選出你判斷它是<b>觀點</b>的理由（至少一個）。');
+    completeTask(task.id, { fact: fact.value.trim(), factWhy: getWhy(), op: op.value.trim(), opWho: getWho()[0], opWhy: getOpWhy() });
+  }, 'flex-1 sm:flex-none sm:min-w-[160px]');
+}
+
+/* =========================================================
+   type: life（生活連線：感受 → 新想法 → 微行動）
+   ========================================================= */
+function buildLife(task) {
+  const body = $('taskBody');
+  const sv = typeof state.data[task.id] === 'object' && state.data[task.id] || {};
+  const FEEL = ['認同', '擔心', '驚訝', '好奇', '開心', '難過'];
+  body.insertAdjacentHTML('beforeend', `
+    <div class="frame-step">
+      <div class="label"><span class="tagline">① 我的感受</span></div>
+      <div class="frame">報導中「<input id="lQuote" class="blank w-long" maxlength="30" placeholder="抄一個詞或一句話" value="${esc(sv.quote || '')}">」，</div>
+      <div class="frame" style="line-height:1.6">讓我覺得：</div>
+      <div id="lFeel" class="flex flex-wrap gap-2 my-2"></div>
+      <div class="frame">因為<input id="lBecause" class="blank w-long" maxlength="40" placeholder="說說為什麼" value="${esc(sv.because || '')}">。</div>
+    </div>
+    <div class="frame-step opt">
+      <div class="label"><span class="tagline">② 我的新想法</span><span class="text-sm">（挑戰題，可以不寫）</span></div>
+      <div class="frame">以前我以為<input id="lThen" class="blank w-long" maxlength="30" value="${esc(sv.then || '')}">，</div>
+      <div class="frame">現在我知道<input id="lNow" class="blank w-long" maxlength="30" value="${esc(sv.now || '')}">。</div>
+    </div>
+    <div class="frame-step">
+      <div class="label"><span class="tagline">③ 我的微行動</span><span class="text-sm">（一件小小的、真的做得到的事）</span></div>
+      <div class="frame">下次遇到<input id="lWhen" class="blank" maxlength="25" placeholder="什麼情況" value="${esc(sv.when || '')}">時，</div>
+      <div class="frame">我會<input id="lDo" class="blank w-long" maxlength="30" placeholder="做什麼" value="${esc(sv.do || '')}">。</div>
+    </div>
+    <div class="label">我的生活連線</div>
+    <div id="lPreview" class="preview-box"></div>
+    <div id="lCount" class="text-right text-sm mt-1"></div>`);
+  const getFeel = chipGroup($('lFeel'), FEEL, sv.feel ? [sv.feel] : [], { single: true, onChange: () => refresh() });
+  const ids = ['lQuote', 'lBecause', 'lThen', 'lNow', 'lWhen', 'lDo'];
+  const g = (id) => $(id).value.trim().replace(/[。，,.]+$/, '');
+  function compose() {
+    const parts = [];
+    if (g('lQuote') || getFeel().length || g('lBecause'))
+      parts.push(`報導中「${g('lQuote') || '＿＿'}」，讓我覺得${getFeel()[0] || '＿＿'}，因為${g('lBecause') || '＿＿'}。`);
+    if (g('lThen') || g('lNow')) parts.push(`以前我以為${g('lThen') || '＿＿'}，現在我知道${g('lNow') || '＿＿'}。`);
+    if (g('lWhen') || g('lDo')) parts.push(`下次遇到${g('lWhen') || '＿＿'}時，我會${g('lDo') || '＿＿'}。`);
+    return parts.join('');
+  }
+  function refresh() {
+    const t = compose();
+    $('lPreview').innerHTML = t ? esc(t) : '<span style="color:#9a958a">填好上面的句子，這裡會自動接成一段話</span>';
+    $('lCount').textContent = t ? `${t.replace(/[＿\s]/g, '').length} 字` : '';
+  }
+  ids.forEach(id => $(id).addEventListener('input', () => { markDirty(); refresh(); }));
+  refresh();
+  addFooterBtn('儲存', 'primary', () => {
+    const W = task.wash;
+    if (g('lQuote').length < 2) return warn(W, '感', '還差①', '請從報導中抄一個<b>詞或一句話</b>。', $('lQuote'));
+    if (!getFeel().length) return warn(W, '感', '你的感受是？', '請點一個感受：認同、擔心、驚訝、好奇、開心或難過。');
+    if (g('lBecause').length < 4) return warn(W, '感', '說說為什麼', '「因為」後面請再多寫一點（至少 4 個字）。', $('lBecause'));
+    if (!!g('lThen') !== !!g('lNow')) return warn(W, '想', '②還沒寫完', '挑戰題要寫就兩格都寫；不想寫可以兩格都空著。', g('lThen') ? $('lNow') : $('lThen'));
+    if (g('lWhen').length < 2) return warn(W, '行', '還差③', '下次遇到什麼情況時？', $('lWhen'));
+    if (g('lDo').length < 2) return warn(W, '行', '還差③', '你會做什麼小行動？', $('lDo'));
+    completeTask(task.id, { quote: g('lQuote'), feel: getFeel()[0], because: g('lBecause'), then: g('lThen'), now: g('lNow'),
+      when: g('lWhen'), do: g('lDo'), text: compose() });
+  }, 'flex-1 sm:flex-none sm:min-w-[160px]');
+}
+
+/* =========================================================
    type: padlet（說明任務）
    ========================================================= */
 function buildPadlet(task) {
@@ -2512,6 +2690,9 @@ function contentText(task, data) {
     case 'aiimage':  return `AI 指令：${data.prompt}`;
     case 'headline': return data.q ? `原標題：${data.orig}\n問句：${data.q}\n加入${data.vividType}「${data.vividWord}」：${data.vivid}\n相關詞語：${(data.words || []).join('、')}` : `原標題：${data.orig}\n新標題：${data.mine}`;
     case 'padlet':   return '已在 Padlet 完成';
+    case 'notes':    return typeof data === 'string' ? data : `人：${data.who}\n事：${data.what}\n結果：${data.result}${data.when || data.where ? `\n時地：${[data.when, data.where].filter(Boolean).join('，')}` : ''}`;
+    case 'factop':   return typeof data === 'string' ? data : `事實：${data.fact}（${data.factWhy.join('、')}）\n觀點：${data.op}（${data.opWho}；${data.opWhy.join('、')}）`;
+    case 'life':     return typeof data === 'string' ? data : data.text;
     case 'listen':   return data && data.to ? `給 ${data.to}：${data.text}` : '已完成';
     case 'identity': return data.label;
     case 'canvas':   return '（手寫圖片）';

@@ -24,7 +24,7 @@
 const FOLDER_NAME = '讀報九宮格_手寫圖片';
 const AUDIO_FOLDER = '讀報九宮格_朗讀錄音';
 const TASK_TITLES = ['標題製造機', '關鍵字 Tag', '知音相惜', '影像支援', '聲歷其境',
-                     '記者 OS', '靈魂拷問', '畫重點', '生活連線'];
+                     '記者筆記', '事實與觀點', '畫重點', '生活連線'];
 
 function doGet() {
   return ContentService.createTextOutput('讀報九宮格收件中 ✓');
