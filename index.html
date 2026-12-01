@@ -346,12 +346,14 @@
         <div class="tally">已完成 <b id="doneCount">0</b> / 九</div>
         <div class="tally">連線 <b id="lineCount">0</b> 條</div>
         <div id="syncBadge" class="sync hidden"></div>
+        <button id="resumeBtn" type="button" class="btn btn-paper" style="min-height:44px;padding:0 16px">↩ 接續上次進度</button>
       </div>
       <main id="board" class="board"></main>
+      <div id="cloudNote" class="mt-3 text-sm tracking-wider text-center text-[color:var(--ink-soft)]"></div>
       <button id="wallBtn" type="button" class="btn btn-paper mt-6 px-7">🎧 聲音展示牆</button>
       <button id="submitBtn" type="button" class="btn btn-red mt-4 px-10 hidden">繳交九宮格到 Padlet</button>
       <p id="footNote" class="mt-4 mb-6 px-6 text-center text-sm tracking-widest text-[color:var(--ink-soft)]">
-        ※ 請勿關閉這個分頁；九宮格做完後，記得按「繳交九宮格到 Padlet」。
+        ※ 每完成一格都會自動存到雲端；下次上課按「接續上次進度」就能接著做。九宮格做完後，記得按「繳交九宮格到 Padlet」。
       </p>
     </div>
   </div>
@@ -549,6 +551,8 @@ function renderBoard(justDoneId = null) {
 
 function updateStatusBar() {
   if (typeof renderSubmitBtn === 'function') renderSubmitBtn();
+  const rb = $('resumeBtn');
+  if (rb) rb.style.display = (state.identity || PREVIEW) ? 'none' : '';
   const bar = $('statusBar');
   if (state.identity) {
     bar.textContent = `挑戰者｜${state.identity.cls}-${state.identity.seat} ${state.identity.name}`;
@@ -1705,6 +1709,8 @@ function buildIdentity(task) {
 
   const form = document.createElement('div');
   form.innerHTML = `
+    ${state.identity ? '' : `<div class="desc mb-4" style="font-size:16px;border-left-color:var(--indigo)">之前做過一半？
+      <button type="button" id="idResume" class="underline font-black" style="color:var(--indigo)">按這裡接續上次進度 →</button>（不用重錄）</div>`}
     <div class="label mb-3">第一步｜填寫你的資料</div>
     <div class="grid grid-cols-2 gap-5 mb-4">
       <label class="block"><span class="label">班級</span>
@@ -1749,6 +1755,7 @@ function buildIdentity(task) {
   body.appendChild(form);
 
   const cls = $('idCls'), seat = $('idSeat'), name = $('idName');
+  if ($('idResume')) $('idResume').addEventListener('click', () => { closeTaskModal(true); askResume(); });
   const recBtn = $('recBtn'), recTime = $('recTime'), recState = $('recState');
   const playBox = $('playBox'), audio = $('recAudio'), saveBtn = $('saveRecBtn'), saveHint = $('saveRecHint');
   let generated = null;
@@ -2324,9 +2331,10 @@ function saveSession() {
   try {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify({
       done: [...state.done], data: state.data, identity: state.identity,
-      celebrated: [...state.celebrated], allCelebrated: state.allCelebrated, submitted: !!state.submitted
+      celebrated: [...state.celebrated], allCelebrated: state.allCelebrated, submitted: !!state.submitted, cloudKey: state.cloudKey || ''
     }));
   } catch (_) {}
+  cloudSaveSoon();
 }
 function loadSession() {
   if (PREVIEW) return;
@@ -2340,9 +2348,130 @@ function loadSession() {
     state.celebrated = new Set(o.celebrated || []);
     state.allCelebrated = !!o.allCelebrated;
     state.submitted = !!o.submitted;
+    state.cloudKey = o.cloudKey || '';
   } catch (_) {}
 }
 
+
+/* =========================================================
+   雲端進度：做一半，下次上課（換 iPad 也可以）按「接續上次進度」
+   ========================================================= */
+const idKey = (id) => id ? `${id.cls}|${id.seat}|${id.name}` : '';
+let cloudTimer = null, cloudBusy = false, cloudPending = false;
+function progressJSON() {
+  const o = { done: [...state.done], data: state.data, celebrated: [...state.celebrated],
+              allCelebrated: state.allCelebrated, submitted: !!state.submitted };
+  let j = JSON.stringify(o);
+  if (j.length > 1700000 && o.data[8] && o.data[8].base) {   // 照片太大就不存照片本身（關鍵句還在）
+    o.data = { ...o.data, 8: { ...o.data[8], base: null, strokes: [] } };
+    j = JSON.stringify(o);
+  }
+  return j;
+}
+function setCloudNote(t) { const el = $('cloudNote'); if (el) el.textContent = t; }
+function cloudSaveSoon() {
+  if (PREVIEW || !SHEET_URL || !state.identity) return;
+  cloudPending = true;
+  clearTimeout(cloudTimer);
+  cloudTimer = setTimeout(cloudSync, 1200);
+}
+/* 第一次以這個身分存檔前，先把雲端舊進度接回來，避免空白進度蓋掉 */
+async function mergeFromCloud(id) {
+  const r = await api('draftLoad', { cls: id.cls, seat: id.seat, name: id.name });
+  let added = 0;
+  if (r.found) {
+    const o = JSON.parse(r.json);
+    (o.done || []).forEach(t => {
+      if (!state.done.has(t) && o.data && o.data[t] !== undefined) { state.done.add(t); state.data[t] = o.data[t]; added++; }
+    });
+    (o.celebrated || []).forEach(c => state.celebrated.add(c));
+    state.allCelebrated = state.allCelebrated || !!o.allCelebrated;
+    state.submitted = state.submitted || !!o.submitted;
+  }
+  LINES.forEach((l, i) => { if (l.every(t => state.done.has(t))) state.celebrated.add(i); });
+  if (state.done.size === 9) state.allCelebrated = true;
+  state.cloudKey = idKey(id);
+  return { added, mismatch: !!r.mismatch };
+}
+async function cloudSync() {
+  if (cloudBusy || !cloudPending || !state.identity || PREVIEW || !SHEET_URL) return;
+  cloudBusy = true;
+  try {
+    if (state.cloudKey !== idKey(state.identity)) {
+      const { added } = await mergeFromCloud(state.identity);
+      if (added) {
+        try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ done: [...state.done], data: state.data, identity: state.identity,
+          celebrated: [...state.celebrated], allCelebrated: state.allCelebrated, submitted: !!state.submitted, cloudKey: state.cloudKey })); } catch (_) {}
+        renderBoard(); updateStatusBar();
+        toast(`已接回你之前完成的 ${added} 格`);
+      }
+    }
+    cloudPending = false;
+    const id = state.identity;
+    await api('draftSave', { cls: id.cls, seat: id.seat, name: id.name, upd: Date.now(), count: state.done.size, json: progressJSON() }, 60000);
+    const t = new Date();
+    setCloudNote(`☁️ 進度已存到雲端 ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}，下次可以接著做`);
+  } catch (err) {
+    cloudPending = true;
+    if (String(err && err.message) === 'name mismatch') setCloudNote('⚠️ 這個座號之前登記的姓名不一樣，進度沒有存到雲端，請告訴老師');
+    else if (!/unknown action/.test(String(err && err.message))) setCloudNote('暫時存不到雲端，網路恢復後會自動再存');
+  } finally { cloudBusy = false; }
+}
+setInterval(() => { if (cloudPending) cloudSync(); }, 10000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && cloudPending) cloudSync(); });
+
+function askResume() {
+  const id = state.identity || {};
+  showDialog({
+    icon: '續', wash: '#a9c3c9', title: '接續上次的進度',
+    html: `輸入你<b>上次登記</b>的班級、座號、姓名：
+      <div class="grid grid-cols-2 gap-3 mt-4 text-left">
+        <input id="rsCls" class="field" inputmode="numeric" maxlength="4" placeholder="班級 例如 701" value="${esc(id.cls || '')}">
+        <input id="rsSeat" class="field" inputmode="numeric" maxlength="2" placeholder="座號" value="${esc(id.seat ? String(Number(id.seat)) : '')}">
+      </div>
+      <input id="rsName" class="field mt-3" maxlength="10" placeholder="姓名" value="${esc(id.name || '')}">`,
+    buttons: [{ text: '接續', style: 'primary', onClick: doResume }, { text: '取消', style: 'ghost' }]
+  });
+  setTimeout(() => { const f = $('rsCls'); if (f && !f.value) f.focus(); }, 100);
+}
+async function doResume() {
+  const cls = $('rsCls').value.replace(/\D/g, '').trim(), seatRaw = $('rsSeat').value.replace(/\D/g, '').trim(), name = $('rsName').value.trim();
+  if (!/^\d{3,4}$/.test(cls) || !seatRaw || Number(seatRaw) < 1 || Number(seatRaw) > 50 || !name) {
+    showDialog({ icon: '名', wash: '#a9c3c9', title: '資料不完整', html: '請填好班級（3 位數）、座號、姓名。',
+      buttons: [{ text: '重新輸入', style: 'primary', onClick: askResume }] });
+    return;
+  }
+  if (!SHEET_URL || PREVIEW) { toast('預覽模式不能接續'); return; }
+  const seat = seatRaw.padStart(2, '0');
+  const id = { cls, seat, name, label: `${cls}-${seat} ${name} - 讀報錄音` };
+  showDialog({ icon: '雲', wash: '#a9c3c9', title: '正在找你的進度…', html: '請稍等。', buttons: [] });
+  try {
+    if (state.identity && idKey(state.identity) !== idKey(id)) {   // 換人：清空這台 iPad 上別人的進度
+      state.done = new Set(); state.data = {}; state.celebrated = new Set(); state.allCelebrated = false; state.submitted = false;
+    }
+    const { added, mismatch } = await mergeFromCloud(id);
+    $('dialog').classList.add('hidden');
+    if (mismatch) {
+      state.cloudKey = '';
+      showDialog({ icon: '名', wash: '#a9c3c9', title: '姓名對不起來', html: `${esc(cls)} 班 ${Number(seat)} 號之前登記的<b>不是這個姓名</b>。<br>請確認有沒有打錯字，或請老師協助。`,
+        buttons: [{ text: '重新輸入', style: 'primary', onClick: askResume }, { text: '關閉', style: 'ghost' }] });
+      return;
+    }
+    if (!state.done.size) {
+      state.cloudKey = '';
+      showDialog({ icon: '無', wash: '#a9c3c9', title: '找不到進度', html: '雲端沒有你的進度，可能是上次還沒完成任何一格。<br>請從中央的<b>「聲歷其境」</b>開始。' });
+      return;
+    }
+    state.identity = state.done.has(5) ? id : null;
+    if (!state.identity) state.cloudKey = '';
+    saveSession(); renderBoard(); updateStatusBar();
+    showDialog({ icon: '續', wash: '#b4c7a6', title: `歡迎回來，${esc(name)}`,
+      html: `已接回你完成的 <b>${state.done.size}</b> 格，繼續加油！`, buttons: [{ text: '繼續闖關', style: 'gold' }] });
+  } catch (_) {
+    $('dialog').classList.add('hidden');
+    showDialog({ icon: '網', wash: '#a9c3c9', title: '連不上雲端', html: '請確認網路，再按一次「接續上次進度」。' });
+  }
+}
 /* =========================================================
    繳交總表到 Padlet
    ========================================================= */
@@ -2608,6 +2737,7 @@ updateStatusBar();
 setSync('ok', '已同步給老師');
 
 $('wallBtn').addEventListener('click', () => openWall());
+$('resumeBtn').addEventListener('click', askResume);
 $('wallClose').addEventListener('click', closeWall);
 if (location.hash === '#wall') setTimeout(() => openWall(new URLSearchParams(location.search).get('cls') || ''), 300);
 </script>

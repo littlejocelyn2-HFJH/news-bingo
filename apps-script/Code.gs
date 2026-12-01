@@ -14,6 +14,7 @@
  * - 「作答紀錄」：每次儲存都記一筆（含修改歷程）
  * - 「錄音」：聲歷其境的朗讀錄音（一人一列，重錄會換成新的）
  * - 「留言」：知音相惜的同學稱讚（不當留言可以直接刪掉那一列）
+ * - 「雲端進度」：每位學生做到哪裡（下次上課可接續；刪掉那一列＝讓他從頭開始）
  * 手寫圖片會存到你雲端硬碟的「讀報九宮格_手寫圖片」資料夾；
  * 朗讀錄音存在「讀報九宮格_朗讀錄音」資料夾（不公開，學生透過網頁播放）。
  *
@@ -141,6 +142,8 @@ function handleAction_(d) {
       case 'wall':     return json_(wall_(ss, clip_(d.cls, 4)));
       case 'audioGet': return json_(audioGet_(ss, clip_(d.id, 80)));
       case 'comment':  return json_(comment_(ss, d));
+      case 'draftSave': return json_(draftSave_(ss, d));
+      case 'draftLoad': return json_(draftLoad_(ss, d));
     }
     return json_({ ok: false, error: 'unknown action' });
   } catch (err) {
@@ -242,4 +245,62 @@ function comment_(ss, d) {
     lock.releaseLock();
   }
   return { ok: true };
+}
+
+/* =========================================================
+   雲端進度：做一半，下次（換一台 iPad 也可以）接著做
+   一列一位學生；進度 JSON 切成每格 45,000 字（每段前面加 ~ 避免被當成公式）
+   ========================================================= */
+const DRAFT_HEAD = ['班級', '座號', '姓名', '完成格數', '更新時間', 'upd', '段數'];
+const DRAFT_MAX_CHUNKS = 40, DRAFT_CHUNK = 45000;
+function draftSheet_(ss) { return getSheet_(ss, '雲端進度', DRAFT_HEAD); }
+function findDraftRow_(sh, cls, seat) {
+  const last = sh.getLastRow();
+  if (last < 2) return 0;
+  const keys = sh.getRange(2, 1, last - 1, 2).getDisplayValues();
+  for (let i = 0; i < keys.length; i++) if (keys[i][0] === cls && keys[i][1] === seat) return i + 2;
+  return 0;
+}
+function draftSave_(ss, d) {
+  const cls = clip_(d.cls, 4), seat = clip_(d.seat, 2), name = clip_(d.name, 10);
+  if (!/^\d{3,4}$/.test(cls) || !/^\d{1,2}$/.test(seat) || !name) return { ok: false, error: 'bad identity' };
+  const json = String(d.json || '');
+  const n = Math.ceil(json.length / DRAFT_CHUNK);
+  if (!n || n > DRAFT_MAX_CHUNKS) return { ok: false, error: 'too big' };
+  const upd = Number(d.upd) || Date.now();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const sh = draftSheet_(ss);
+    let row = findDraftRow_(sh, cls, seat);
+    if (row) {
+      const cur = sh.getRange(row, 1, 1, 7).getDisplayValues()[0];
+      if (cur[2] !== name) return { ok: false, error: 'name mismatch' };
+      if (Number(cur[5]) > upd) return { ok: true, skipped: true };
+      const oldN = Number(cur[6]) || 0;
+      if (oldN > n) sh.getRange(row, 8 + n, 1, oldN - n).clearContent();
+    } else {
+      sh.appendRow([cls, "'" + seat, name]);
+      row = sh.getLastRow();
+    }
+    const chunks = [];
+    for (let i = 0; i < n; i++) chunks.push('~' + json.slice(i * DRAFT_CHUNK, (i + 1) * DRAFT_CHUNK));
+    sh.getRange(row, 1, 1, 7).setValues([[cls, "'" + seat, safe_(name), Number(d.count) || 0, new Date(), upd, n]]);
+    sh.getRange(row, 8, 1, n).setValues([chunks]);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+function draftLoad_(ss, d) {
+  const cls = clip_(d.cls, 4), seat = clip_(d.seat, 2), name = clip_(d.name, 10);
+  const sh = draftSheet_(ss);
+  const row = findDraftRow_(sh, cls, seat);
+  if (!row) return { ok: true, found: false };
+  const cur = sh.getRange(row, 1, 1, 7).getDisplayValues()[0];
+  if (cur[2] !== name) return { ok: true, found: false, mismatch: true };
+  const n = Number(cur[6]) || 0;
+  if (!n) return { ok: true, found: false };
+  const json = sh.getRange(row, 8, 1, n).getValues()[0].map(c => String(c).replace(/^~/, '')).join('');
+  return { ok: true, found: true, upd: Number(cur[5]) || 0, json: json };
 }
