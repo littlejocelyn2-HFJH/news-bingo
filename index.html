@@ -45,7 +45,7 @@
   }
   input, textarea {
     -webkit-user-select: text; user-select: text;
-    font-size: 18px !important;
+    font-size: 20px !important;
     font-family: inherit;
   }
 
@@ -169,7 +169,7 @@
 
   .desc {
     border-left: 3px solid var(--ochre); background: var(--paper-2);
-    padding: 14px 16px; line-height: 2; font-size: 18px; color: var(--ink);
+    padding: 14px 18px; line-height: 1.9; font-size: 21px; color: var(--ink);
   }
   .desc b { color: var(--vermilion); font-weight: 900; }
 
@@ -209,7 +209,7 @@
   }
   .label {
     display: block; margin-bottom: 8px;
-    font-weight: 900; color: var(--ink); letter-spacing: .12em; font-size: 16px;
+    font-weight: 900; color: var(--ink); letter-spacing: .1em; font-size: 20px;
   }
 
   /* ===== 畫布 ===== */
@@ -246,6 +246,15 @@
   .sync.wait { color: #8a6a2e; border-color: #c49a5a; background: #f7efdc; }
   .sync.fail { color: #b4442e; border-color: #b4442e; background: #f8e6e0; }
   #summaryImg { -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; }
+  /* ===== 字放大（iPad 好讀） ===== */
+  .panel-body .text-sm, #wallModal .text-sm, .panel-body p.text-sm { font-size: 18px !important; line-height: 1.8 !important; color: #55524a !important; letter-spacing: .05em !important; }
+  #dlgMsg { font-size: 20px; }
+  .vname { font-size: 21px !important; } .vmeta { font-size: 16px !important; } .vcomments { font-size: 17px !important; }
+  .size-btn { font-size: 17px; }
+  .ocr-text { font-size: 22px !important; }
+  /* 錄音音量條 */
+  .meter { height: 14px; background: #e4dfd2; border-radius: 99px; overflow: hidden; flex: 1; min-width: 140px; }
+  .meter > i { display: block; height: 100%; width: 0; background: #5f9a5a; transition: width .08s; }
   /* ===== 聲音展示牆 ===== */
   .wall-panel { width:100%; height:100%; background:var(--paper); display:flex; flex-direction:column; }
   .wall-grid { flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:20px 24px 40px;
@@ -1709,7 +1718,7 @@ function buildIdentity(task) {
 
   const form = document.createElement('div');
   form.innerHTML = `
-    ${state.identity ? '' : `<div class="desc mb-4" style="font-size:16px;border-left-color:var(--indigo)">之前做過一半？
+    ${state.identity ? '' : `<div class="desc mb-4" style="font-size:19px;border-left-color:var(--indigo)">之前做過一半？
       <button type="button" id="idResume" class="underline font-black" style="color:var(--indigo)">按這裡接續上次進度 →</button>（不用重錄）</div>`}
     <div class="label mb-3">第一步｜填寫你的資料</div>
     <div class="grid grid-cols-2 gap-5 mb-4">
@@ -1721,8 +1730,8 @@ function buildIdentity(task) {
     <label class="block mb-3"><span class="label">姓名</span>
       <input id="idName" class="field" maxlength="10" placeholder="例如 王小明" value="${esc(id.name)}"></label>
     <div id="titleBox" class="p-4 text-center" style="border:1px dashed rgba(54,53,47,.4); background:var(--paper-2)">
-      <div class="text-sm tracking-wider text-[color:var(--ink-soft)]">你的錄音貼文標題（到 Padlet 貼上用）</div>
-      <div id="titleText" class="text-xl font-black break-all tracking-wider mt-1" style="user-select:text;-webkit-user-select:text"></div>
+      <div class="text-sm tracking-wider text-[color:var(--ink-soft)]">你的錄音名稱（會顯示在聲音展示牆）</div>
+      <div id="titleText" class="text-2xl font-black break-all tracking-wider mt-1" style="user-select:text;-webkit-user-select:text"></div>
     </div>
 
     <div class="label mt-6 mb-2">第二步｜挑一段報導，按下錄音朗讀</div>
@@ -1732,6 +1741,14 @@ function buildIdentity(task) {
       <button id="recBtn" type="button" class="btn btn-red" style="min-height:56px;min-width:150px">● 開始錄音</button>
       <span id="recTime" class="text-2xl font-black tracking-wider" style="font-variant-numeric:tabular-nums"></span>
       <span id="recState" class="text-sm tracking-wider text-[color:var(--ink-soft)]"></span>
+    </div>
+    <div id="meterRow" class="hidden flex items-center gap-3 mt-3">
+      <span class="text-sm">🎤 音量</span><div class="meter"><i id="meterBar"></i></div>
+    </div>
+    <div id="meterTip" class="hidden text-sm mt-1">說話時綠色條要跟著跳動；<b>完全不動</b>就是麥克風不對，請按「停止」後換下面的麥克風。</div>
+    <div id="micRow" class="hidden flex flex-wrap items-center gap-3 mt-3">
+      <span class="text-sm">使用的麥克風：</span>
+      <select id="micSel" class="field" style="width:auto;max-width:100%;min-height:0;padding:8px 12px"></select>
     </div>
     <div id="playBox" class="hidden mt-4">
       <audio id="recAudio" controls style="width:100%"></audio>
@@ -1808,6 +1825,67 @@ function buildIdentity(task) {
   function stopRec() {
     if (mr && mr.state !== 'inactive') mr.stop();
   }
+  /* ---- 麥克風選擇：避開「立體聲混音」這類會錄到電腦本身聲音（音樂）的裝置 ---- */
+  const LOOPBACK = /stereo mix|立體聲混音|立体声混音|混音|what u hear|wave out|loopback|cable output|virtual|vb-audio|voicemeeter|blackhole|soundflower|監聽/i;
+  const micSel = $('micSel');
+  const MIC_KEY = 'newsBingo.mic';
+  async function listMics() {
+    try { return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput'); } catch (_) { return []; }
+  }
+  async function fillMicSel(currentId) {
+    const mics = await listMics();
+    if (mics.length < 2) { $('micRow').classList.add('hidden'); return; }
+    micSel.innerHTML = mics.map((m, i) => `<option value="${esc(m.deviceId)}">${esc(m.label || ('麥克風 ' + (i + 1)))}${LOOPBACK.test(m.label) ? '（電腦內部聲音，不要選）' : ''}</option>`).join('');
+    if (currentId) micSel.value = currentId;
+    $('micRow').classList.remove('hidden');
+  }
+  micSel.addEventListener('change', () => { try { localStorage.setItem(MIC_KEY, micSel.value); } catch (_) {} });
+  async function getMicStream() {
+    const base = { echoCancellation: true, noiseSuppression: true };
+    let want = micSel.value || (() => { try { return localStorage.getItem(MIC_KEY) || ''; } catch (_) { return ''; } })();
+    let st = await navigator.mediaDevices.getUserMedia({ audio: want ? { ...base, deviceId: { exact: want } } : base })
+      .catch(() => navigator.mediaDevices.getUserMedia({ audio: base }));
+    let tr = st.getAudioTracks()[0];
+    // 預設裝置如果是「立體聲混音」之類，自動換成真正的麥克風
+    if (tr && LOOPBACK.test(tr.label || '')) {
+      const real = (await listMics()).find(m => m.label && !LOOPBACK.test(m.label) && m.deviceId !== 'default' && m.deviceId !== 'communications');
+      if (real) {
+        st.getTracks().forEach(t => t.stop());
+        st = await navigator.mediaDevices.getUserMedia({ audio: { ...base, deviceId: { exact: real.deviceId } } });
+        tr = st.getAudioTracks()[0];
+      }
+    }
+    await fillMicSel(tr && tr.getSettings ? tr.getSettings().deviceId : '');
+    return st;
+  }
+  let meterCtx = null, meterRAF = 0, quietSince = 0;
+  function startMeter(st) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      meterCtx = new AC();
+      const an = meterCtx.createAnalyser(); an.fftSize = 512;
+      meterCtx.createMediaStreamSource(st).connect(an);
+      const buf = new Uint8Array(an.fftSize);
+      $('meterRow').classList.remove('hidden');
+      quietSince = Date.now();
+      const tick = () => {
+        an.getByteTimeDomainData(buf);
+        let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+        const lvl = Math.min(1, peak / 60);
+        $('meterBar').style.width = Math.round(lvl * 100) + '%';
+        if (lvl > 0.08) quietSince = Date.now();
+        $('meterTip').classList.toggle('hidden', Date.now() - quietSince < 4000);
+        meterRAF = requestAnimationFrame(tick);
+      };
+      tick();
+    } catch (_) {}
+  }
+  function stopMeter() {
+    cancelAnimationFrame(meterRAF);
+    $('meterRow').classList.add('hidden'); $('meterTip').classList.add('hidden');
+    if (meterCtx) { meterCtx.close().catch(() => {}); meterCtx = null; }
+  }
+
   async function startRec() {
     const mime = pickAudioMime();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
@@ -1816,7 +1894,7 @@ function buildIdentity(task) {
       return;
     }
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      stream = await getMicStream();
     } catch (e) {
       showDialog({ icon: '麥', wash: '#d9b169', title: '沒有拿到麥克風',
         html: '請在跳出的視窗按<b>「允許」</b>。<br>如果沒跳出來：到 iPad「設定」→ Safari → 麥克風，改成「詢問」或「允許」，再重新整理這一頁。' });
@@ -1828,6 +1906,7 @@ function buildIdentity(task) {
     mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
     mr.onstop = () => {
       clearInterval(timer);
+      stopMeter();
       stream.getTracks().forEach(t => t.stop());
       const type = mr.mimeType || mime || 'audio/mp4';
       const secs = (Date.now() - t0) / 1000;
@@ -1841,6 +1920,7 @@ function buildIdentity(task) {
       showRecording();
     };
     mr.start(1000);
+    startMeter(stream);
     t0 = Date.now();
     recBtn.textContent = '■ 停止錄音';
     recBtn.classList.remove('btn-red'); recBtn.classList.add('btn-ink');
