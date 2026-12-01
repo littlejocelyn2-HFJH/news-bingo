@@ -523,7 +523,7 @@ const TASKS = [
   { id: 7, title: '事實與觀點', type: 'factop', wash: '#b7aac4',
     desc: '新聞裡有可以查證的<b>客觀事實</b>，也有某個人的<b>觀點</b>。把它們分清楚，讀新聞才不會被帶著走。' },
   { id: 8, title: '畫重點', type: 'photo', wash: '#d9a5a0',
-    desc: '拍下報紙上的這篇報導，用<b>螢光筆</b>在照片上畫出<b>最重要的一句話</b>，再把這句話打出來，最後傳到 Padlet。' },
+    desc: '拍下報紙上的這篇報導，用<b>螢光筆</b>在照片上畫出<b>關鍵字句</b>，再把它們打出來，最後傳到 Padlet。' },
   { id: 9, title: '生活連線', type: 'life', wash: '#c2b38f',
     desc: '把新聞帶進自己的生活：說出你的<b>感受</b>，再想一個<b>做得到的小行動</b>。' },
 ];
@@ -1081,12 +1081,12 @@ function buildPhoto(task) {
     </div>
     <div class="pad-wrap"><canvas id="photoCanvas" class="pad" style="height:auto;cursor:zoom-in"></canvas></div>
     <label class="block mt-5">
-      <span class="label">第三步｜打出你畫的那一句關鍵句</span>
-      <textarea id="keySentence" class="field mt-1" rows="3" maxlength="150" placeholder="把最重要的那一句話打出來">${esc(saved && saved.sentence || '')}</textarea>
+      <span class="label">第三步｜打出你畫的關鍵字句</span>
+      <textarea id="keySentence" class="field mt-1" rows="3" maxlength="150" placeholder="把你用螢光筆畫的關鍵字句打出來">${esc(saved && saved.sentence || '')}</textarea>
     </label>
     <div class="desc mt-4" style="border-left-color:var(--indigo);font-size:16px">
-      第四步｜按「存成圖片」存到相簿，再按「複製關鍵句並前往 Padlet」，
-      到 Padlet 的<b style="color:var(--vermilion)">「${esc(PHOTO_SECTION)}」</b>區段，按該區段下方的 <b>＋</b> 新增貼文：<b>上傳照片</b>，內文<b>貼上關鍵句</b>。
+      第四步｜按「存成圖片」存到相簿，再按「複製關鍵字句並前往 Padlet」，
+      到 Padlet 的<b style="color:var(--vermilion)">「${esc(PHOTO_SECTION)}」</b>區段，按該區段下方的 <b>＋</b> 新增貼文：<b>上傳照片</b>，內文<b>貼上關鍵字句</b>。
     </div>`);
 
   const input = $('photoInput'), canvas = $('photoCanvas'), ctx = canvas.getContext('2d');
@@ -1337,7 +1337,7 @@ function buildPhoto(task) {
     }
     const sentence = ta.value.trim();
     if (!strokes.length && sentence.length < 2) {
-      showDialog({ icon: '筆', wash: '#d9a5a0', title: '還沒畫重點', html: '請用螢光筆在照片上畫出最重要的一句話，<br>或在第三步打出這句話。' });
+      showDialog({ icon: '筆', wash: '#d9a5a0', title: '還沒畫重點', html: '請用螢光筆在照片上畫出關鍵字句，<br>或在第三步把它們打出來。' });
       return null;
     }
     return { base, strokes: JSON.parse(JSON.stringify(strokes)), sentence };
@@ -1357,13 +1357,13 @@ function buildPhoto(task) {
     commitKeepOpen(d);
     shareImage(task, img);
   });
-  addFooterBtn('複製關鍵句並前往 Padlet ↗', 'success', () => {
+  addFooterBtn('複製關鍵字句並前往 Padlet ↗', 'success', () => {
     const d = collect(); if (!d) return;
     const who = whoAmI();
     copyText(`【畫重點】${who ? who + '：' : ''}${d.sentence || '（見照片）'}`);
     openPadlet('photo');
     commitKeepOpen(d);
-    toast(`已複製關鍵句，到「${PHOTO_SECTION}」區段按＋上傳照片`);
+    toast(`已複製關鍵字句，到「${PHOTO_SECTION}」區段按＋上傳照片`);
   }, 'flex-1');
   addFooterBtn('完成', 'primary', () => {
     const d = collect(); if (d) completeTask(task.id, d);
@@ -2734,7 +2734,7 @@ function contentText(task, data) {
     case 'listen':   return data && data.to ? `給 ${data.to}：${data.text}` : '已完成';
     case 'identity': return data.label;
     case 'canvas':   return '（手寫圖片）';
-    case 'photo':    return data.sentence ? `關鍵句：${data.sentence}` : '（照片畫重點）';
+    case 'photo':    return data.sentence ? `關鍵字句：${data.sentence}` : '（照片畫重點）';
   }
   return String(data);
 }
