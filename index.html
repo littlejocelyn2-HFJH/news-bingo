@@ -1892,24 +1892,50 @@ function buildNotes(task) {
       <label class="block"><span class="label">📍 地點（找得到再填）</span>
         <input id="nWhere" class="field" maxlength="20" autocomplete="off" placeholder="例如：臺北" value="${esc(sv.where || '')}"></label>
     </div>
-    <div class="label">我的一句話新聞</div>
-    <div id="nPreview" class="preview-box"></div>`);
+    <div class="label">草稿｜自動接起來的一句話</div>
+    <div id="nPreview" class="preview-box"></div>
+    <div class="frame-step mt-6">
+      <div class="label"><span class="tagline">✏️ 潤飾</span>把草稿改成<b>通順</b>的一句話新聞</div>
+      <div class="text-sm mb-2">可以這樣改：補上「年」「在」等字、調整順序、刪掉重複的字、加上標點。<br>例：<span style="color:var(--ink-soft)">2026 年，一群國中生在新竹買東西時遇到打折，買得很開心。</span></div>
+      <textarea id="nLine" class="field" rows="3" maxlength="120" placeholder="點這裡，會先帶入草稿，再動手修改">${esc(sv.line || '')}</textarea>
+      <div class="flex flex-wrap items-center gap-3 mt-2">
+        <button type="button" id="nUseDraft" class="size-btn" style="padding:0 14px">📋 重新帶入草稿</button>
+        <span id="nLineCount" class="text-sm"></span>
+      </div>
+    </div>`);
   const f = { who: $('nWho'), what: $('nWhat'), result: $('nResult'), when: $('nWhen'), where: $('nWhere') };
-  const v = (k) => f[k].value.trim();
+  const v = (k) => f[k].value.trim().replace(/[。，,.\s]+$/, '');
+  const draft = () => {
+    const when = v('when') ? (/^\d{3,4}$/.test(v('when')) ? v('when') + ' 年' : v('when')) : '';
+    const head = [when, v('where') ? '在' + v('where') : ''].filter(Boolean).join('');
+    return `${head ? head + '，' : ''}${v('who') || '（人）'}${v('what') || '（事）'}，結果${v('result') || '（結果）'}。`;
+  };
+  const line = $('nLine');
   const refresh = () => {
-    const head = [v('when'), v('where')].filter(Boolean).join('，');
     $('nPreview').innerHTML = v('who') || v('what') || v('result')
-      ? esc(`${head ? head + '，' : ''}${v('who') || '（人）'}${v('what') || '（事）'}，結果${v('result') || '（結果）'}。`).replace(/。。$/, '。')
-      : '<span style="color:#9a958a">填好上面的欄位，這裡會自動組成一句話新聞</span>';
+      ? esc(draft()) : '<span style="color:#9a958a">填好上面的欄位，這裡會自動接成一句話草稿</span>';
+    $('nLineCount').textContent = line.value.trim() ? `${line.value.trim().length} 字` : '';
   };
   Object.values(f).forEach(i => i.addEventListener('input', () => { markDirty(); refresh(); }));
+  line.addEventListener('focus', () => { if (!line.value.trim() && (v('who') || v('what'))) { line.value = draft(); refresh(); } });
+  line.addEventListener('input', () => { markDirty(); refresh(); });
+  $('nUseDraft').addEventListener('click', () => { line.value = draft(); markDirty(); refresh(); line.focus(); });
   refresh();
   addFooterBtn('儲存', 'primary', () => {
     const W = task.wash;
     if (v('who').length < 2) return warn(W, '人', '還差「人」', '這則新聞的主角是誰？<br>可以是人、團體或機關。', f.who);
     if (v('what').length < 4) return warn(W, '事', '還差「事」', '請用一兩句話寫出發生了什麼事。', f.what);
     if (v('result').length < 4) return warn(W, '果', '還差「結果」', '後來怎麼了？造成什麼影響？', f.result);
-    completeTask(task.id, { who: v('who'), what: v('what'), result: v('result'), when: v('when'), where: v('where') });
+    const L = line.value.trim();
+    const save = () => completeTask(task.id, { who: v('who'), what: v('what'), result: v('result'), when: v('when'), where: v('where'), line: L });
+    if (L.length < 8) return warn(W, '潤', '還差潤飾', '請在「潤飾」把草稿改成通順的一句話新聞。', line);
+    if (/（人）|（事）|（結果）/.test(L)) return warn(W, '潤', '還有空格沒改到', '句子裡還有「（人）」「（事）」或「（結果）」，請改成真正的內容。', line);
+    if (L.replace(/\s/g, '') === draft().replace(/\s/g, '')) {
+      showDialog({ icon: '潤', wash: W, title: '草稿還沒修改喔', html: '大聲唸一遍草稿，<b>讀起來通順嗎？</b><br>通常改一兩個地方會更好。',
+        buttons: [{ text: '我再改改', style: 'primary', onClick: () => line.focus() }, { text: '已經很通順，直接存', style: 'ghost', onClick: save }] });
+      return;
+    }
+    save();
   }, 'flex-1 sm:flex-none sm:min-w-[160px]');
 }
 
@@ -2728,7 +2754,7 @@ function contentText(task, data) {
     case 'aiimage':  return `AI 指令：${data.prompt}`;
     case 'headline': return data.q ? `原標題：${data.orig}\n問句：${data.q}\n加入${data.vividType}「${data.vividWord}」：${data.vivid}\n相關詞語：${(data.words || []).join('、')}` : `原標題：${data.orig}\n新標題：${data.mine}`;
     case 'padlet':   return '已在 Padlet 完成';
-    case 'notes':    return typeof data === 'string' ? data : `人：${data.who}\n事：${data.what}\n結果：${data.result}${data.when || data.where ? `\n時地：${[data.when, data.where].filter(Boolean).join('，')}` : ''}`;
+    case 'notes':    return typeof data === 'string' ? data : `${data.line ? `一句話新聞：${data.line}\n` : ''}人：${data.who}\n事：${data.what}\n結果：${data.result}${data.when || data.where ? `\n時地：${[data.when, data.where].filter(Boolean).join('，')}` : ''}`;
     case 'factop':   return typeof data === 'string' ? data : `事實：${data.fact}（${data.factWhy.join('、')}）\n觀點：${data.op}（${data.opWho}；${data.opWhy.join('、')}）`;
     case 'life':     return typeof data === 'string' ? data : data.text;
     case 'listen':   return data && data.to ? `給 ${data.to}：${data.text}` : '已完成';
