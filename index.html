@@ -293,6 +293,14 @@
   @keyframes pdrive { from { transform: translateX(100vw); } to { transform: translateX(-110%); } }
   @keyframes pbob { from { transform: translateY(0); } to { transform: translateY(-3px); } }
   @media (prefers-reduced-motion: reduce) { #parade { display: none; } }
+  /* ===== AI 圖片挑選 ===== */
+  .ai-pick { position: relative; aspect-ratio: 4/3; background: #efece4; border: 3px solid transparent; border-radius: 8px; overflow: hidden; padding: 0; }
+  .ai-pick img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .4s; }
+  .ai-pick.ok img { opacity: 1; }
+  .ai-pick .ai-load { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--ink-soft); font-size: 16px; line-height: 1.6; }
+  .ai-pick.ok .ai-load { display: none; }
+  .ai-pick.on { border-color: var(--vermilion); box-shadow: 0 0 0 3px rgba(180,68,46,.25); }
+  .ai-pick.on::after { content: '✓ 我選這張'; position: absolute; left: 8px; top: 8px; background: var(--vermilion); color: #fff; font-weight: 900; font-size: 15px; padding: 2px 10px; border-radius: 99px; }
   /* ===== 字放大（iPad 好讀） ===== */
   .panel-body .text-sm, #wallModal .text-sm, .panel-body p.text-sm { font-size: 18px !important; line-height: 1.8 !important; color: #55524a !important; letter-spacing: .05em !important; }
   #dlgMsg { font-size: 20px; }
@@ -515,7 +523,7 @@ const TASKS = [
   { id: 3, title: '知音相惜', type: 'listen', wash: '#a9c3c9',
     desc: '在<b>聲音展示牆</b>挑一位同學，<b>從頭聽完</b>他的朗讀，再寫下<b>具體的稱讚</b>（例如：咬字清楚、語速剛好、很有感情）。' },
   { id: 4, title: '影像支援', type: 'aiimage', wash: '#b4c7a6',
-    desc: '把這則新聞變成一張圖！寫一段<b>給 AI 的指令</b>，在 Padlet 用<b>「AI 影像」</b>產生圖片，貼到<b>「ai影像」</b>區段。' },
+    desc: '把這則新聞變成一張圖！寫一段<b>給 AI 的指令</b>，在這裡<b>產生圖片</b>，挑一張最符合新聞的，再傳到 Padlet 的<b>「ai影像」</b>區段。' },
   { id: 5, title: '聲歷其境', type: 'identity', wash: '#d9b169',
     desc: '請挑選報導中最精華的<b>「完整一段」</b>，在這裡<b>錄下你的朗讀</b>，交出後會放上全班的<b>聲音展示牆</b>。' },
   { id: 6, title: '記者筆記', type: 'notes', wash: '#9fb9cf',
@@ -1411,12 +1419,25 @@ function buildAiImage(task) {
       <input id="aiNoName" type="checkbox" style="width:26px;height:26px;flex-shrink:0;margin-top:2px">
       <span>我的指令裡<b>沒有真實人物的名字</b>（例如政治人物、明星、同學的名字）。</span>
     </label>
+    <div class="mt-6">
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="label" style="margin:0">五｜產生圖片</span>
+        <button type="button" id="aiGen" class="btn btn-indigo" style="min-height:52px">🎨 產生圖片</button>
+        <span id="aiGenMsg" class="text-sm"></span>
+      </div>
+      <div id="aiGallery" class="grid grid-cols-2 gap-3 mt-3"></div>
+    </div>
     <ol class="mt-5 space-y-2 text-base leading-relaxed" style="color:var(--ink-soft)">
-      <li>① 按「複製指令並前往 Padlet」。</li>
-      <li>② 在<b style="color:var(--vermilion)">「${esc(IMAGE_SECTION)}」</b>區段按 <b>＋</b> → 按 <b>⋯</b> → 選 <b>AI 影像</b>，長按貼上指令，挑一張最符合新聞的圖。</li>
-      <li>③ 回到這裡按「複製標題」，貼到貼文的<b>標題</b>，然後發布。</li>
+      <li>① 按「🎨 產生圖片」，<b>點選</b>一張最符合新聞的圖（不滿意可以再產生一次）。</li>
+      <li>② 按「存成圖片」存到 iPad。</li>
+      <li>③ 按「複製標題並前往 Padlet」，在<b style="color:var(--vermilion)">「${esc(IMAGE_SECTION)}」</b>區段按 <b>＋</b> → <b>上傳</b>剛存的圖 → 標題<b>長按貼上</b> → 發布。</li>
       <li>④ 回到這裡按「我已完成」。</li>
-    </ol>`);
+    </ol>
+    <details class="mt-3 text-sm" style="color:var(--ink-soft)">
+      <summary style="cursor:pointer">圖片一直產生不出來？改用 Padlet 的 AI 影像</summary>
+      <div class="mt-2 leading-loose">按 <button type="button" id="aiCopyPrompt" class="underline font-bold" style="color:var(--indigo)">複製指令</button>，
+      到 Padlet「${esc(IMAGE_SECTION)}」區段按 ＋ → ⋯ → AI 影像，長按貼上指令產生圖片。</div>
+    </details>`);
 
   const subj = $('aiSubject'), place = $('aiPlace'), extra = $('aiMoodExtra'), out = $('aiPrompt'), noName = $('aiNoName');
   let moods = [...sv.moods], style = sv.style;
@@ -1467,24 +1488,95 @@ function buildAiImage(task) {
   }
   const titleText = () => `${whoAmI() || '班級-座號 姓名'} - 影像支援`;
 
-  addFooterBtn('複製標題', 'ghost', () => {
-    copyText(titleText());
-    toast('標題已複製，到 Padlet 貼在貼文標題');
-  });
-  addFooterBtn('複製指令並前往 Padlet ↗', 'success', () => {
+  /* ---- 產生圖片（Pollinations 免費 AI 繪圖，不需帳號） ---- */
+  const STYLE_EN = { '水彩畫': 'soft watercolor painting', '繪本插畫': "warm children's picture book illustration", '寫實照片': 'realistic news photograph',
+    '日系漫畫': 'Japanese manga anime style illustration', '剪紙': 'colorful layered paper-cut art', '3D 動畫': 'cute 3D animation film render' };
+  const MOOD_EN = { '溫暖': 'warm', '寒冷': 'cold', '緊張': 'tense', '熱鬧': 'lively', '安靜': 'quiet', '悲傷': 'sad',
+    '充滿希望': 'hopeful', '驚訝': 'surprised', '無奈': 'helpless' };
+  let picked = sv.img || '', genBusy = false;
+  const gallery = $('aiGallery'), genMsg = $('aiGenMsg'), genBtn = $('aiGen');
+  async function toEnglish(zh) {
+    try {
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 9000);
+      const r = await fetch('https://text.pollinations.ai/' + encodeURIComponent(
+        'Translate the following Chinese into short plain English for an image prompt. Output only the English translation, nothing else: ' + zh), { signal: ctl.signal });
+      clearTimeout(t);
+      const out = (await r.text()).trim().replace(/^["'「]|["'」]$/g, '');
+      return out && out.length < 300 ? out : zh;
+    } catch (_) { return zh; }
+  }
+  function renderGallery(urls) {
+    gallery.innerHTML = urls.map(u => `
+      <button type="button" class="ai-pick ${u === picked ? 'on' : ''}" data-u="${esc(u)}">
+        <span class="ai-load">圖片產生中…<br><small>約 10～30 秒</small></span>
+        <img alt="AI 圖片" src="${esc(u)}" crossorigin="anonymous">
+      </button>`).join('');
+    gallery.querySelectorAll('.ai-pick').forEach(bt => {
+      const im = bt.querySelector('img');
+      im.addEventListener('load', () => bt.classList.add('ok'));
+      im.addEventListener('error', () => { bt.classList.add('bad'); bt.querySelector('.ai-load').innerHTML = '這張沒有產生出來<br><small>再按一次「產生圖片」</small>'; });
+      bt.addEventListener('click', () => {
+        if (!bt.classList.contains('ok')) return;
+        picked = bt.dataset.u;
+        gallery.querySelectorAll('.ai-pick').forEach(x => x.classList.toggle('on', x === bt));
+        markDirty(); toast('選好了！接著按「存成圖片」');
+      });
+    });
+  }
+  if (sv.img) renderGallery([sv.img]);
+  genBtn.addEventListener('click', async () => {
+    if (genBusy) return;
     const d = collect(); if (!d) return;
-    copyText(d.prompt);
+    genBusy = true; genBtn.disabled = true; genBtn.textContent = '準備中…';
+    genMsg.textContent = '正在把指令翻成 AI 看得懂的英文…';
+    const scene = await toEnglish(`${d.subject}，在${d.place}`);
+    const moods = [...d.moods.map(m => MOOD_EN[m] || m), d.moodExtra].filter(Boolean).join(', ');
+    const en = `${STYLE_EN[d.style] || d.style}. ${scene}. Mood: ${moods}. Suitable for middle school students, no text, no words, no letters.`;
+    const base = Date.now() % 100000;
+    const urls = [1, 2].map(k => `https://image.pollinations.ai/prompt/${encodeURIComponent(en)}?width=1024&height=768&nologo=true&safe=true&seed=${base + k * 7919}`);
+    picked = '';
+    renderGallery(urls);
+    genMsg.textContent = '出現圖片後，點一張你最喜歡的';
+    genBusy = false; genBtn.disabled = false; genBtn.textContent = '🎨 再產生一次';
+    keepOpenCommit(task, { ...d, img: '' });
+  });
+  $('aiCopyPrompt').addEventListener('click', () => {
+    const d = collect(); if (!d) return;
+    copyText(d.prompt); openPadlet('image'); toast(`指令已複製：到「${IMAGE_SECTION}」按＋ → ⋯ → AI 影像`);
+  });
+
+  async function saveImage() {
+    if (!picked) { showDialog({ icon: '圖', wash: '#b4c7a6', title: '還沒選圖片', html: '先按「🎨 產生圖片」，再<b>點選</b>一張圖。' }); return; }
+    const d = collect(); if (!d) return;
+    keepOpenCommit(task, { ...d, img: picked });
+    try {
+      const im = gallery.querySelector('.ai-pick.on img');
+      const c = document.createElement('canvas');
+      c.width = im.naturalWidth; c.height = im.naturalHeight;
+      c.getContext('2d').drawImage(im, 0, 0);
+      shareImage(task, c.toDataURL('image/jpeg', 0.92));
+    } catch (_) {
+      showDialog({ icon: '圖', wash: '#b4c7a6', title: '長按圖片即可儲存',
+        html: `<img src="${esc(picked)}" style="max-height:38vh;margin:8px auto;-webkit-touch-callout:default;user-select:auto">
+               <div>iPad：<b>長按圖片 → 加入「照片」</b>；電腦：在圖片上按右鍵另存。</div>` });
+    }
+  }
+
+  addFooterBtn('存成圖片', 'ghost', saveImage);
+  addFooterBtn('複製標題並前往 Padlet ↗', 'success', () => {
+    const d = collect(); if (!d) return;
+    copyText(titleText());
     openPadlet('image');
-    keepOpenCommit(task, d);
-    toast(`指令已複製：到「${IMAGE_SECTION}」按＋ → ⋯ → AI 影像`);
+    keepOpenCommit(task, { ...d, img: picked });
+    toast(`標題已複製：到「${IMAGE_SECTION}」按＋上傳圖片`);
   }, 'flex-1');
   addFooterBtn('我已完成', 'primary', () => {
     const d = collect(); if (!d) return;
     showDialog({
       icon: '圖', wash: '#b4c7a6', title: '真的完成了嗎？',
-      html: `你已經在 Padlet 的「${esc(IMAGE_SECTION)}」區段<br>用 AI 影像產生圖片、貼上標題並發布了嗎？`,
+      html: `你已經把圖片傳到 Padlet 的「${esc(IMAGE_SECTION)}」區段，<br>貼上標題並發布了嗎？`,
       buttons: [
-        { text: '是的，完成了', style: 'primary', onClick: () => completeTask(task.id, d) },
+        { text: '是的，完成了', style: 'primary', onClick: () => completeTask(task.id, { ...d, img: picked }) },
         { text: '還沒', style: 'ghost' }
       ]
     });
@@ -2711,7 +2803,7 @@ function showImageDialog(task, dataURL, name) {
              style="max-height:38vh;border:1px solid rgba(54,53,47,.3);-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto">
            <div>iPad：<b>長按圖片 → 加入「照片」</b>，再到 Padlet 上傳。</div>
            <a href="${dataURL}" download="${esc(name)}" class="inline-block mt-2 underline" style="color:var(--indigo)">電腦請點此下載</a>`,
-    buttons: [{ text: '前往 Padlet ↗', style: 'success', onClick: () => openPadlet(task.id === 8 ? 'photo' : 'submit') }, { text: '關閉', style: 'ghost' }]
+    buttons: [{ text: '前往 Padlet ↗', style: 'success', onClick: () => openPadlet(task.id === 8 ? 'photo' : task.id === 4 ? 'image' : 'submit') }, { text: '關閉', style: 'ghost' }]
   });
 }
 
@@ -2751,7 +2843,7 @@ function contentText(task, data) {
   switch (task.type) {
     case 'tags':     return (Array.isArray(data) ? data : (data.tags || [])).join(' ');
     case 'text':     return data;
-    case 'aiimage':  return `AI 指令：${data.prompt}`;
+    case 'aiimage':  return `AI 指令：${data.prompt}${data.img ? `\n圖片：${data.img}` : ''}`;
     case 'headline': return data.q ? `原標題：${data.orig}\n問句：${data.q}\n加入${data.vividType}「${data.vividWord}」：${data.vivid}\n相關詞語：${(data.words || []).join('、')}` : `原標題：${data.orig}\n新標題：${data.mine}`;
     case 'padlet':   return '已在 Padlet 完成';
     case 'notes':    return typeof data === 'string' ? data : `${data.line ? `一句話新聞：${data.line}\n` : ''}人：${data.who}\n事：${data.what}\n結果：${data.result}${data.when || data.where ? `\n時地：${[data.when, data.where].filter(Boolean).join('，')}` : ''}`;
