@@ -246,6 +246,24 @@
   .sync.wait { color: #8a6a2e; border-color: #c49a5a; background: #f7efdc; }
   .sync.fail { color: #b4442e; border-color: #b4442e; background: #f8e6e0; }
   #summaryImg { -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; }
+  /* ===== 聲音展示牆 ===== */
+  .wall-panel { width:100%; height:100%; background:var(--paper); display:flex; flex-direction:column; }
+  .wall-grid { flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:20px 24px 40px;
+               display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:16px; align-content:start; }
+  .wall-empty { grid-column:1/-1; text-align:center; color:var(--ink-soft); padding:40px 0; letter-spacing:.1em; }
+  .voice { background:#fff; border:1px solid rgba(54,53,47,.2); border-radius:6px; padding:14px 16px; }
+  .voice.me { border-color:var(--ochre); box-shadow:0 0 0 2px rgba(196,154,90,.3); }
+  .voice.picked { border-color:var(--indigo); box-shadow:0 0 0 3px rgba(74,99,120,.3); }
+  .vplay { width:52px; height:52px; border-radius:99px; background:var(--indigo); color:#fff; font-size:20px; flex-shrink:0; }
+  .vname { font-weight:900; font-size:19px; letter-spacing:.06em; }
+  .vme { font-size:12px; margin-left:8px; padding:1px 8px; border-radius:99px; background:var(--ochre); color:#2d2414; vertical-align:2px; }
+  .vmeta { font-size:14px; color:var(--ink-soft); letter-spacing:.06em; }
+  .vcomments { margin-top:10px; border-top:1px dashed rgba(54,53,47,.25); padding-top:8px; font-size:15px; line-height:1.7; }
+  .vcomments b { color:var(--indigo); }
+  .vmore { color:var(--ink-soft); font-size:13px; }
+  .voice.big .vname { font-size:22px; }
+  .voice.big .vplay { width:60px; height:60px; font-size:24px; }
+  .chip.active { background:var(--indigo); color:#fff; border-color:var(--indigo); }
   /* ===== 關鍵字：拍照轉文字＋圈選 ===== */
   .ocr-step { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:18px 0 8px; }
   .ocr-seg { display:inline-flex; border:1px solid rgba(54,53,47,.35); border-radius:4px; overflow:hidden; }
@@ -330,7 +348,8 @@
         <div id="syncBadge" class="sync hidden"></div>
       </div>
       <main id="board" class="board"></main>
-      <button id="submitBtn" type="button" class="btn btn-red mt-6 px-10 hidden">繳交九宮格到 Padlet</button>
+      <button id="wallBtn" type="button" class="btn btn-paper mt-6 px-7">🎧 聲音展示牆</button>
+      <button id="submitBtn" type="button" class="btn btn-red mt-4 px-10 hidden">繳交九宮格到 Padlet</button>
       <p id="footNote" class="mt-4 mb-6 px-6 text-center text-sm tracking-widest text-[color:var(--ink-soft)]">
         ※ 請勿關閉這個分頁；九宮格做完後，記得按「繳交九宮格到 Padlet」。
       </p>
@@ -358,6 +377,21 @@
       <div id="taskBody" class="panel-body px-6 pb-4 pt-5"></div>
       <div id="taskFooter" class="px-6 py-4 border-t border-[rgba(54,53,47,.2)] flex flex-wrap gap-3 justify-end"
            style="padding-bottom: calc(16px + env(safe-area-inset-bottom)); background: var(--paper-2);"></div>
+    </div>
+  </div>
+
+  <!-- ===== 聲音展示牆 ===== -->
+  <div id="wallModal" class="overlay hidden" style="z-index:60;padding:0">
+    <div class="wall-panel">
+      <div class="flex flex-wrap items-center gap-3 px-6 py-4" style="border-bottom:1px solid rgba(54,53,47,.2)">
+        <h2 class="text-2xl font-black tracking-[.2em]">🎧 聲音展示牆</h2>
+        <select id="wallCls" class="field" style="width:auto;padding:6px 12px;min-height:0"></select>
+        <span id="wallInfo" class="text-sm tracking-wider text-[color:var(--ink-soft)]"></span>
+        <span style="flex:1"></span>
+        <button id="wallRefresh" type="button" class="size-btn" style="padding:0 14px">↻ 更新</button>
+        <button id="wallClose" type="button" class="w-12 h-12 shrink-0 rounded-full border border-[color:var(--ink)] bg-[color:var(--paper-2)] text-3xl leading-none" aria-label="關閉">×</button>
+      </div>
+      <div id="wallGrid" class="wall-grid"></div>
     </div>
   </div>
 
@@ -419,12 +453,12 @@ const TASKS = [
     desc: '先找到報紙上這篇報導的<b>原本標題</b>，一字不漏打出來；再幫它想一個<b>更吸睛的新標題</b>。' },
   { id: 2, title: '關鍵字 Tag', type: 'tags', wash: '#e3c48e',
     desc: '拍下報紙上的這篇報導，讓 iPad <b>轉成文字</b>，再在文字裡<b>圈出 3 個最重要的關鍵字</b>，變成 Hashtag。' },
-  { id: 3, title: '知音相惜', type: 'padlet', wash: '#a9c3c9', showGo: true,
-    desc: '到 Padlet <b>聽一位同學的朗讀錄音</b>，並在貼文下方留言<b>具體稱讚</b>（例如：咬字清楚、語速剛好、很有感情）。' },
+  { id: 3, title: '知音相惜', type: 'listen', wash: '#a9c3c9',
+    desc: '在<b>聲音展示牆</b>挑一位同學，<b>從頭聽完</b>他的朗讀，再寫下<b>具體的稱讚</b>（例如：咬字清楚、語速剛好、很有感情）。' },
   { id: 4, title: '影像支援', type: 'aiimage', wash: '#b4c7a6',
     desc: '把這則新聞變成一張圖！寫一段<b>給 AI 的指令</b>，在 Padlet 用<b>「AI 影像」</b>產生圖片，貼到<b>「ai影像」</b>區段。' },
   { id: 5, title: '聲歷其境', type: 'identity', wash: '#d9b169',
-    desc: '請挑選報導中最精華的<b>「完整一段」</b>，在這裡<b>錄下你的朗讀</b>，再上傳到 Padlet。' },
+    desc: '請挑選報導中最精華的<b>「完整一段」</b>，在這裡<b>錄下你的朗讀</b>，交出後會放上全班的<b>聲音展示牆</b>。' },
   { id: 6, title: '記者 OS', type: 'text', wash: '#9fb9cf',
     desc: '如果你是採訪這則新聞的記者，心裡會有什麼<b>碎碎念</b>？寫下來吧。',
     placeholder: '例如：現場也太熱了吧……' },
@@ -596,7 +630,7 @@ function openTask(id) {
   descBox.innerHTML = task.desc;
   $('taskBody').appendChild(descBox);
 
-  ({ canvas: buildCanvas, tags: buildTags, text: buildText, padlet: buildPadlet, identity: buildIdentity, headline: buildHeadline, photo: buildPhoto, aiimage: buildAiImage })[task.type](task);
+  ({ listen: buildListen, canvas: buildCanvas, tags: buildTags, text: buildText, padlet: buildPadlet, identity: buildIdentity, headline: buildHeadline, photo: buildPhoto, aiimage: buildAiImage })[task.type](task);
 }
 
 function closeTaskModal(force = false) {
@@ -1698,13 +1732,19 @@ function buildIdentity(task) {
       <div class="text-sm tracking-wider mt-2 text-[color:var(--ink-soft)]">先聽一遍，不滿意可以按「重新錄音」。</div>
     </div>
 
-    <div class="label mt-6 mb-2">第三步｜存檔，再貼到 Padlet</div>
-    <div class="flex flex-wrap items-center gap-3">
-      <button id="saveRecBtn" type="button" class="btn btn-ochre" style="min-height:50px" disabled>① 儲存錄音檔</button>
-      <span id="saveRecHint" class="text-sm tracking-wider text-[color:var(--ink-soft)]"></span>
+    <div class="label mt-6 mb-2">第三步｜交出錄音</div>
+    <p class="text-sm leading-loose tracking-wider text-[color:var(--ink-soft)]">
+      聽過覺得可以了，就按最下方的<b>「交出錄音」</b>。錄音會放上全班的<b>🎧 聲音展示牆</b>，同學可以聽、可以留言稱讚你；不滿意之後還可以重錄再交一次。</p>
+    <div id="fallbackBox" class="hidden mt-4 p-4" style="border:1px solid var(--vermilion);background:#fbf1ec">
+      <div class="font-black mb-2" style="color:var(--vermilion)">交不出去時的備用方法</div>
+      <div class="flex flex-wrap items-center gap-3">
+        <button id="saveRecBtn" type="button" class="btn btn-ochre" style="min-height:50px">① 儲存錄音檔</button>
+        <button id="fbPadletBtn" type="button" class="btn btn-indigo" style="min-height:50px">② 複製標題並前往 Padlet ↗</button>
+        <span id="saveRecHint" class="text-sm tracking-wider text-[color:var(--ink-soft)]"></span>
+      </div>
+      <p class="mt-2 text-sm leading-loose tracking-wider text-[color:var(--ink-soft)]">
+        到 Padlet 的「${esc(RECORD_SECTION)}」區段按 ＋ → 上傳剛存的錄音檔 → 標題長按貼上 → 發布。</p>
     </div>
-    <p class="mt-3 text-sm leading-loose tracking-wider text-[color:var(--ink-soft)]">
-      ② 按最下方「複製標題並前往 Padlet」→ 在<b>「${esc(RECORD_SECTION)}」</b>區段按 <b>＋</b> → <b>上傳</b>剛存的錄音檔 → 標題<b>長按貼上</b> → 發布。</p>
   `;
   body.appendChild(form);
 
@@ -1750,13 +1790,12 @@ function buildIdentity(task) {
       recTime.textContent = fmtSecs(rec.secs);
       recState.textContent = '錄好了';
       recBtn.textContent = '↻ 重新錄音';
-      saveBtn.disabled = false;
-      saveHint.textContent = rec.saved ? '✓ 已儲存' : '還沒儲存';
+      saveHint.textContent = rec.saved ? '✓ 已儲存' : '';
     } else {
       playBox.classList.add('hidden');
       recTime.textContent = ''; recState.textContent = '';
       recBtn.textContent = '● 開始錄音';
-      saveBtn.disabled = true; saveHint.textContent = '錄好才能儲存';
+
     }
   }
   function stopRec() {
@@ -1842,48 +1881,278 @@ function buildIdentity(task) {
     done(); toast('錄音檔已下載');
   });
 
-  /* ---- 前往 Padlet（同時完成身分登記） ---- */
-  function goPadlet() {
-    copyText(generated.label);
-    openPadlet('record');
+  /* ---- 交出錄音（上傳到老師的雲端，並完成身分登記） ---- */
+  function finish(uploaded) {
     const firstTime = !state.done.has(5);
     state.identity = generated;
-    completeTask(5, generated, { silent: true });
+    completeTask(5, { ...generated, audio: !!uploaded }, { silent: true });
     setTimeout(() => {
-      if (!checkBingo()) {
-        showDialog({
-          icon: '聲', wash: '#d9b169',
-          title: firstTime ? '身分登記完成' : '資料已更新',
-          html: `標題已複製：<br><b style="color:var(--ink);font-size:20px">${esc(generated.label)}</b><br><br>
-                 到 Padlet 的<b>「${esc(RECORD_SECTION)}」</b>區段按 ＋ →
-                 ${rec.blob ? '<b>上傳</b>剛存的錄音檔' : '用 Padlet 的<b>錄音</b>功能錄下朗讀'} → 標題<b>長按貼上</b> → 發布。<br>${firstTime ? '其他 8 格任務已經解鎖。' : ''}
-                 <div class="text-sm mt-2">（若貼不上，請照上方標題手動輸入）</div>`,
-          buttons: [{ text: '開始闖關', style: 'gold' }]
-        });
-      }
+      if (checkBingo()) return;
+      showDialog({
+        icon: '聲', wash: '#d9b169',
+        title: uploaded ? (firstTime ? '錄音交出去了！' : '新的錄音已更新') : (firstTime ? '身分登記完成' : '資料已更新'),
+        html: (uploaded ? '你的朗讀已經放上<b>聲音展示牆</b>。<br>' : '') + (firstTime ? '其他 8 格任務已經解鎖。' : ''),
+        buttons: uploaded
+          ? [{ text: '開始闖關', style: 'gold' }, { text: '🎧 去展示牆看看', style: 'ghost', onClick: () => openWall() }]
+          : [{ text: '開始闖關', style: 'gold' }]
+      });
     }, 900);
   }
-  addFooterBtn('② 複製標題並前往 Padlet ↗', 'success', () => {
+  async function upload() {
+    if (PREVIEW || !SHEET_URL) { toast(PREVIEW ? '預覽模式不會交出' : '尚未設定收件網址'); if (!PREVIEW) finish(false); return; }
+    showDialog({ icon: '傳', wash: '#d9b169', title: '正在交出錄音…', html: '請稍等，不要關掉畫面。', buttons: [] });
+    try {
+      const b64 = await blobToBase64(rec.blob);
+      await api('audio', { cls: generated.cls, seat: generated.seat, name: generated.name, mime: rec.mime, secs: Math.round(rec.secs), audio: b64 }, 90000);
+      $('dialog').classList.add('hidden');
+      wallCache.cls = null;
+      finish(true);
+    } catch (err) {
+      $('dialog').classList.add('hidden');
+      $('fallbackBox').classList.remove('hidden');
+      showDialog({ icon: '網', wash: '#d9b169', title: '錄音沒有交出去',
+        html: '可能是網路不穩。請再按一次<b>「交出錄音」</b>。<br>一直失敗的話，用畫面上紅框裡的<b>備用方法</b>傳到 Padlet。',
+        buttons: [{ text: '再試一次', style: 'primary', onClick: upload }, { text: '好的', style: 'ghost' }] });
+    }
+  }
+  $('fbPadletBtn').addEventListener('click', () => {
+    if (!generated) { toast('先填好班級、座號、姓名'); return; }
+    copyText(generated.label);
+    openPadlet('record');
+    finish(false);
+  });
+  addFooterBtn('交出錄音 ✓', 'success', () => {
     const bad = identityProblem();
     if (bad) { showDialog({ icon: bad.icon, wash: '#d9b169', title: bad.title, html: bad.html }); return; }
     generated = readIdentity();
     if (mr && mr.state === 'recording') { toast('先按「停止錄音」'); return; }
     if (!rec.blob) {
       showDialog({ icon: '錄', wash: '#d9b169', title: '還沒錄音喔',
-        html: '建議先在這裡按<b>「開始錄音」</b>錄好、存檔。<br>沒辦法錄的話，也可以到 Padlet 用它的錄音功能。',
-        buttons: [{ text: '回去錄音', style: 'primary' }, { text: '到 Padlet 錄', style: 'ghost', onClick: goPadlet }] });
+        html: '請先按<b>「● 開始錄音」</b>錄下你的朗讀。<br>麥克風壞掉、真的錄不了，可以先登記，請老師協助。',
+        buttons: [{ text: '回去錄音', style: 'primary' }, { text: '先登記，之後再錄', style: 'ghost', onClick: () => finish(false) }] });
       return;
     }
-    if (!rec.saved) {
-      showDialog({ icon: '存', wash: '#d9b169', title: '錄音檔還沒儲存',
-        html: '先按<b>「① 儲存錄音檔」</b>，到 Padlet 才找得到檔案上傳。',
-        buttons: [{ text: '好，先存檔', style: 'primary' }, { text: '已經存了', style: 'ghost', onClick: goPadlet }] });
-      return;
-    }
-    goPadlet();
+    upload();
   }, 'flex-1');
 
   showRecording();
+}
+
+/* =========================================================
+   後端呼叫（可讀回應）＋ 聲音展示牆
+   ========================================================= */
+async function api(action, payload = {}, ms = 30000) {
+  if (!SHEET_URL) throw new Error('no backend');
+  const ctl = new AbortController();
+  const tm = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(SHEET_URL, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action, ...payload }), signal: ctl.signal
+    });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || 'failed');
+    return j;
+  } finally { clearTimeout(tm); }
+}
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(String(fr.result).split(',')[1]);
+    fr.onerror = reject;
+    fr.readAsDataURL(blob);
+  });
+}
+const wallCache = { cls: null, data: null, at: 0 };
+async function loadWall(cls, force = false) {
+  if (!force && wallCache.cls === cls && wallCache.data && Date.now() - wallCache.at < 15000) return wallCache.data;
+  const d = await api('wall', { cls });
+  Object.assign(wallCache, { cls, data: d, at: Date.now() });
+  return d;
+}
+const audioUrls = {};
+async function audioUrl(id) {
+  if (audioUrls[id]) return audioUrls[id];
+  const d = await api('audioGet', { id }, 60000);
+  const bin = atob(d.data), arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return (audioUrls[id] = URL.createObjectURL(new Blob([arr], { type: d.mime || 'audio/mp4' })));
+}
+/* 一張錄音卡：按 ▶ 才下載播放 */
+function voiceCard(it, { me = false, pickable = false, big = false } = {}) {
+  const n = (it.comments || []).length;
+  return `
+    <div class="voice ${big ? 'big' : ''} ${me ? 'me' : ''}" data-id="${esc(it.id)}" data-seat="${esc(it.seat)}">
+      <div class="flex items-center gap-3">
+        <button type="button" class="vplay" aria-label="播放">▶</button>
+        <div class="min-w-0 flex-1">
+          <div class="vname">${esc(it.seat)} ${esc(it.name)}${me ? '<span class="vme">我</span>' : ''}</div>
+          <div class="vmeta">${fmtSecs(it.secs)}・💬 ${n} 則稱讚</div>
+        </div>
+        ${pickable ? '<button type="button" class="vpick btn btn-paper">選他</button>' : ''}
+      </div>
+      <audio class="vaudio hidden" controls preload="none" style="width:100%;margin-top:10px"></audio>
+      ${n && !pickable ? `<ul class="vcomments">${it.comments.slice(-4).map(c => `<li><b>${esc(c.seat)} ${esc(c.name)}</b>：${esc(c.text)}</li>`).join('')}${n > 4 ? `<li class="vmore">…還有 ${n - 4} 則</li>` : ''}</ul>` : ''}
+    </div>`;
+}
+function wireVoiceCards(root, onPlayEnd) {
+  root.querySelectorAll('.voice').forEach(card => {
+    const btn = card.querySelector('.vplay'), au = card.querySelector('.vaudio');
+    btn.addEventListener('click', async () => {
+      if (!au.src) {
+        btn.textContent = '…'; btn.disabled = true;
+        try { au.src = await audioUrl(card.dataset.id); }
+        catch (_) { btn.textContent = '▶'; btn.disabled = false; toast('錄音載入失敗，請再按一次'); return; }
+        btn.disabled = false;
+      }
+      root.querySelectorAll('.vaudio').forEach(o => { if (o !== au) o.pause(); });
+      au.classList.remove('hidden');
+      if (au.paused) au.play().catch(() => {}); else au.pause();
+    });
+    au.addEventListener('play', () => btn.textContent = '❚❚');
+    au.addEventListener('pause', () => btn.textContent = '▶');
+    au.addEventListener('ended', () => { btn.textContent = '▶'; if (onPlayEnd) onPlayEnd(card.dataset.seat); });
+  });
+}
+
+/* ---------- 聲音展示牆（全螢幕，可投影；網址加 #wall） ---------- */
+let wallTimer = null;
+async function openWall(cls) {
+  const ov = $('wallModal');
+  ov.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  if (location.hash !== '#wall') history.replaceState(null, '', '#wall');
+  const sel = $('wallCls'), grid = $('wallGrid'), info = $('wallInfo');
+  cls = cls || sel.value || (state.identity && state.identity.cls) || '';
+  async function render(force) {
+    if (!SHEET_URL) { grid.innerHTML = '<p class="wall-empty">尚未設定收件網址</p>'; return; }
+    try {
+      if (!sel.options.length || force) {
+        const base = await loadWall('', force);
+        const list = base.classes.slice();
+        if (cls && !list.includes(cls)) list.push(cls);
+        sel.innerHTML = list.length ? list.map(c => `<option value="${esc(c)}">${esc(c)} 班</option>`).join('') : '<option value="">（還沒有錄音）</option>';
+        if (!cls && list.length) cls = list[0];
+        sel.value = cls;
+      }
+      if (!cls) { grid.innerHTML = '<p class="wall-empty">還沒有同學交出錄音</p>'; return; }
+      const d = await loadWall(cls, force);
+      const mySeat = state.identity && state.identity.cls === cls ? state.identity.seat : '';
+      info.textContent = `${cls} 班・${d.items.length} 位同學交出錄音`;
+      const playing = [...grid.querySelectorAll('.vaudio')].some(a => !a.paused);
+      if (playing && !force) return;   // 正在播放時不要重畫
+      grid.innerHTML = d.items.length ? d.items.map(it => voiceCard(it, { me: it.seat === mySeat, big: true })).join('')
+        : '<p class="wall-empty">這一班還沒有同學交出錄音</p>';
+      wireVoiceCards(grid);
+    } catch (_) {
+      info.textContent = '暫時連不上，稍後自動再試';
+    }
+  }
+  sel.onchange = () => { cls = sel.value; render(true); };
+  $('wallRefresh').onclick = () => render(true);
+  grid.innerHTML = '<p class="wall-empty">載入中…</p>';
+  await render(true);
+  clearInterval(wallTimer);
+  wallTimer = setInterval(() => render(true), 20000);
+}
+function closeWall() {
+  $('wallModal').classList.add('hidden');
+  $('wallGrid').querySelectorAll('.vaudio').forEach(a => a.pause());
+  clearInterval(wallTimer);
+  if (location.hash === '#wall') history.replaceState(null, '', location.pathname + location.search);
+  if ($('taskModal').classList.contains('hidden')) document.body.style.overflow = '';
+}
+
+/* =========================================================
+   type: listen（知音相惜：在網頁裡聽同學錄音、寫稱讚）
+   ========================================================= */
+const PRAISE = ['咬字清楚', '語速剛好', '很有感情', '音量適中', '停頓得當', '唸得很流暢', '聲音有精神'];
+function buildListen(task) {
+  const body = $('taskBody');
+  const me = state.identity;
+  const saved = state.data[task.id] || null;
+  let pick = null, heard = new Set(), chips = new Set();
+
+  body.insertAdjacentHTML('beforeend', `
+    <div class="flex flex-wrap items-center gap-3 mb-3">
+      <span class="label">第一步｜挑一位同學，從頭聽完</span>
+      <span style="flex:1"></span>
+      <button type="button" id="lsRandom" class="size-btn" style="padding:0 12px">🎲 幫我選</button>
+    </div>
+    <div class="text-sm tracking-wider mb-2 text-[color:var(--ink-soft)]">稱讚比較少的同學排在前面，去給他們一點鼓勵吧！</div>
+    <div id="lsList" class="space-y-3"><p class="wall-empty">載入中…</p></div>
+    <div id="lsWrite" class="hidden">
+      <div class="label mt-6 mb-2" id="lsTo"></div>
+      <div class="flex flex-wrap gap-2 mb-3" id="lsChips">${PRAISE.map(p => `<button type="button" class="size-btn chip" style="padding:0 14px">${p}</button>`).join('')}</div>
+      <textarea id="lsText" class="field" rows="3" maxlength="150" placeholder="例如：你唸到「……」那一句停頓得很好，聽得出新聞的緊張感。"></textarea>
+      <div class="text-sm tracking-wider mt-1 text-[color:var(--ink-soft)]">點上面的詞可以幫你開頭，再<b>多寫一句</b>具體說明哪裡好（至少 15 個字）。</div>
+    </div>
+    ${saved && saved.to ? `<div class="desc mt-5" style="font-size:16px;border-left-color:var(--sage)">你上次稱讚了 <b style="color:var(--ink)">${esc(saved.to)}</b>：${esc(saved.text)}</div>` : ''}`);
+
+  const list = $('lsList'), write = $('lsWrite'), ta = $('lsText');
+  let items = [];
+  function choose(seat) {
+    pick = items.find(i => i.seat === seat) || null;
+    list.querySelectorAll('.voice').forEach(c => c.classList.toggle('picked', c.dataset.seat === seat));
+    if (!pick) return;
+    write.classList.remove('hidden');
+    $('lsTo').textContent = `第二步｜寫給 ${pick.seat} ${pick.name} 的稱讚`;
+    const card = list.querySelector(`.voice[data-seat="${CSS.escape(seat)}"]`);
+    if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.querySelector('.vplay').click(); }
+  }
+  async function load() {
+    if (!me) { list.innerHTML = '<p class="wall-empty">請先完成中央的「聲歷其境」</p>'; return; }
+    if (!SHEET_URL) { list.innerHTML = '<p class="wall-empty">尚未設定收件網址</p>'; return; }
+    try {
+      const d = await loadWall(me.cls, true);
+      items = d.items.filter(i => i.seat !== me.seat)
+        .sort((a, b) => (a.comments.length - b.comments.length) || (Number(a.seat) - Number(b.seat)));
+      if (!items.length) { list.innerHTML = '<p class="wall-empty">同學還沒交出錄音，等一下再回來看看（先去做別格吧！）</p>'; return; }
+      list.innerHTML = items.map(it => voiceCard(it, { pickable: true })).join('');
+      wireVoiceCards(list, (seat) => { heard.add(seat); if (pick && pick.seat === seat) toast('聽完了！寫下你的稱讚吧'); });
+      list.querySelectorAll('.vpick').forEach(b => b.addEventListener('click', () => choose(b.closest('.voice').dataset.seat)));
+    } catch (_) {
+      list.innerHTML = '<p class="wall-empty">暫時連不上，請關掉這一格再打開試試</p>';
+    }
+  }
+  $('lsRandom').addEventListener('click', () => {
+    if (!items.length) return;
+    const least = items.filter(i => i.comments.length === items[0].comments.length);
+    choose(least[Math.floor(Math.random() * least.length)].seat);
+  });
+  $('lsChips').addEventListener('click', e => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    const w = b.textContent;
+    if (chips.has(w)) { chips.delete(w); b.classList.remove('active'); ta.value = ta.value.replace(w + '，', ''); }
+    else { chips.add(w); b.classList.add('active'); ta.value = w + '，' + ta.value; }
+    markDirty();
+  });
+  ta.addEventListener('input', markDirty);
+  load();
+
+  addFooterBtn('送出稱讚', 'primary', async (ev) => {
+    if (!pick) { showDialog({ icon: '聽', wash: task.wash, title: '先選一位同學', html: '按同學旁邊的<b>「選他」</b>，或按「🎲 幫我選」。' }); return; }
+    if (!heard.has(pick.seat) && !PREVIEW) {
+      showDialog({ icon: '聽', wash: task.wash, title: '還沒聽完喔', html: `請把 <b>${esc(pick.name)}</b> 的錄音<b>從頭聽到最後</b>，再寫稱讚。` });
+      return;
+    }
+    const text = ta.value.trim();
+    if (text.replace(/\s/g, '').length < 15) {
+      showDialog({ icon: '寫', wash: task.wash, title: '再多寫一點', html: '稱讚要<b>具體</b>：說說哪一句、哪個地方唸得好（至少 15 個字）。' });
+      return;
+    }
+    const to = `${pick.seat} ${pick.name}`;
+    if (PREVIEW) { toast('預覽模式不會送出'); return; }
+    const btn = ev.currentTarget; btn.disabled = true; btn.textContent = '送出中…';
+    try {
+      await api('comment', { cls: me.cls, seat: me.seat, name: me.name, toSeat: pick.seat, text });
+      wallCache.cls = null;
+      completeTask(task.id, { to, text });
+    } catch (_) {
+      btn.disabled = false; btn.textContent = '送出稱讚';
+      showDialog({ icon: '網', wash: task.wash, title: '沒有送出去', html: '可能是網路不穩，請再按一次「送出稱讚」。' });
+    }
+  }, 'flex-1 sm:flex-none sm:min-w-[160px]');
 }
 
 /* ---------- Padlet 相關 ---------- */
@@ -1994,6 +2263,7 @@ function contentText(task, data) {
     case 'aiimage':  return `AI 指令：${data.prompt}`;
     case 'headline': return `原標題：${data.orig}\n新標題：${data.mine}`;
     case 'padlet':   return '已在 Padlet 完成';
+    case 'listen':   return data && data.to ? `給 ${data.to}：${data.text}` : '已完成';
     case 'identity': return data.label;
     case 'canvas':   return '（手寫圖片）';
     case 'photo':    return data.sentence ? `關鍵句：${data.sentence}` : '（照片畫重點）';
@@ -2336,6 +2606,10 @@ loadSession();
 renderBoard();
 updateStatusBar();
 setSync('ok', '已同步給老師');
+
+$('wallBtn').addEventListener('click', () => openWall());
+$('wallClose').addEventListener('click', closeWall);
+if (location.hash === '#wall') setTimeout(() => openWall(new URLSearchParams(location.search).get('cls') || ''), 300);
 </script>
 </body>
 </html>
