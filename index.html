@@ -1714,7 +1714,7 @@ const fmtSecs = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padSt
 function buildIdentity(task) {
   const body = $('taskBody');
   const id = state.identity || { cls: '', seat: '', name: '' };
-  const MAX_SECS = 180;
+  const MAX_SECS = 300;
 
   const form = document.createElement('div');
   form.innerHTML = `
@@ -1736,7 +1736,7 @@ function buildIdentity(task) {
 
     <div class="label mt-6 mb-2">第二步｜挑一段報導，按下錄音朗讀</div>
     <p class="text-sm leading-loose tracking-wider text-[color:var(--ink-soft)] mb-3">
-      先小聲唸兩三遍再錄。找安靜的地方，iPad 離嘴巴大約一個手掌遠。最長 3 分鐘。</p>
+      先小聲唸兩三遍再錄。找安靜的地方，iPad 離嘴巴大約一個手掌遠。最長 5 分鐘。</p>
     <div class="flex flex-wrap items-center gap-3">
       <button id="recBtn" type="button" class="btn btn-red" style="min-height:56px;min-width:150px">● 開始錄音</button>
       <span id="recTime" class="text-2xl font-black tracking-wider" style="font-variant-numeric:tabular-nums"></span>
@@ -1936,7 +1936,7 @@ function buildIdentity(task) {
     timer = setInterval(() => {
       const s = (Date.now() - t0) / 1000;
       recTime.textContent = fmtSecs(s);
-      if (s >= MAX_SECS) { stopRec(); toast('已到 3 分鐘，自動停止'); }
+      if (s >= MAX_SECS) { stopRec(); toast('已到 5 分鐘，自動停止'); }
     }, 250);
   }
   recBtn.addEventListener('click', () => {
