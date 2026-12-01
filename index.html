@@ -1936,10 +1936,10 @@ function buildLife(task) {
       <div id="lFeel" class="flex flex-wrap gap-2 my-2"></div>
       <div class="frame">因為<input id="lBecause" class="blank w-long" maxlength="40" placeholder="說說為什麼" value="${esc(sv.because || '')}">。</div>
     </div>
-    <div class="frame-step opt">
-      <div class="label"><span class="tagline">② 我的新想法</span><span class="text-sm">（挑戰題，可以不寫）</span></div>
-      <div class="frame">以前我以為<input id="lThen" class="blank w-long" maxlength="30" value="${esc(sv.then || '')}">，</div>
-      <div class="frame">現在我知道<input id="lNow" class="blank w-long" maxlength="30" value="${esc(sv.now || '')}">。</div>
+    <div class="frame-step">
+      <div class="label"><span class="tagline">② 我的新想法</span><span class="text-sm">（讀完新聞，你的想法有什麼改變？）</span></div>
+      <div class="frame">以前我以為<input id="lThen" class="blank w-long" maxlength="30" placeholder="讀新聞前的想法" value="${esc(sv.then || '')}">，</div>
+      <div class="frame">現在我知道<input id="lNow" class="blank w-long" maxlength="30" placeholder="讀完後的新發現" value="${esc(sv.now || '')}">。</div>
     </div>
     <div class="frame-step">
       <div class="label"><span class="tagline">③ 我的微行動</span><span class="text-sm">（一件小小的、真的做得到的事）</span></div>
@@ -1972,7 +1972,8 @@ function buildLife(task) {
     if (g('lQuote').length < 2) return warn(W, '感', '還差①', '請從報導中抄一個<b>詞或一句話</b>。', $('lQuote'));
     if (!getFeel().length) return warn(W, '感', '你的感受是？', '請點一個感受：認同、擔心、驚訝、好奇、開心或難過。');
     if (g('lBecause').length < 4) return warn(W, '感', '說說為什麼', '「因為」後面請再多寫一點（至少 4 個字）。', $('lBecause'));
-    if (!!g('lThen') !== !!g('lNow')) return warn(W, '想', '②還沒寫完', '挑戰題要寫就兩格都寫；不想寫可以兩格都空著。', g('lThen') ? $('lNow') : $('lThen'));
+    if (g('lThen').length < 2) return warn(W, '想', '還差②', '「以前我以為」後面，寫下你讀新聞<b>之前</b>的想法。', $('lThen'));
+    if (g('lNow').length < 2) return warn(W, '想', '還差②', '「現在我知道」後面，寫下讀完新聞的<b>新發現</b>。', $('lNow'));
     if (g('lWhen').length < 2) return warn(W, '行', '還差③', '下次遇到什麼情況時？', $('lWhen'));
     if (g('lDo').length < 2) return warn(W, '行', '還差③', '你會做什麼小行動？', $('lDo'));
     completeTask(task.id, { quote: g('lQuote'), feel: getFeel()[0], because: g('lBecause'), then: g('lThen'), now: g('lNow'),
