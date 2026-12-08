@@ -527,7 +527,7 @@ const PADLET_LINKS = {
   record: 'https://padlet.com/littlejocelyn2/breakout-room/eo1R47baN0krvZDL-jA7rbndJw9LLX498',   // 聲歷其境：第 5 關上傳錄音、第 3 關聽錄音留言
   image:  'https://padlet.com/littlejocelyn2/breakout-room/J7pj4olPZooX2KMG-jA7rbndJw9LLX498',   // ai影像：第 4 關
   photo:  'https://padlet.com/littlejocelyn2/breakout-room/65XOvBYmo6DOqGBQ-jA7rbndJw9LLX498',   // 畫重點：第 8 關
-  submit: 'https://padlet.com/littlejocelyn2/breakout-room/QgJV4Z6Wa0OY4mBk-jA7rbndJw9LLX498'    // 九宮格成果：最後繳交總表
+  submit: 'https://padlet.com/littlejocelyn2/breakout-room/65XOvBYm5zwVqGBQ-jA7rbndJw9LLX498'    // 九宮格成果：最後繳交總表
 };
 
 /* 老師預覽模式：網址加上 ?preview 即可，九格全開、不送出任何資料 */
@@ -3123,9 +3123,9 @@ async function buildSummaryImage() {
   x.fillStyle = '#36352f';
   x.font = font(900, 46); x.textBaseline = 'top';
   x.fillText('讀報九宮格', M, 50);
-  x.font = font(600, 30);
-  const who = state.identity ? `${state.identity.cls}-${state.identity.seat} ${state.identity.name}` : '';
-  x.fillText(who, M, 112);
+  const who = state.identity ? `${state.identity.cls} 班 ${state.identity.seat} 號　${state.identity.name}` : '（未登記姓名）';
+  x.fillStyle = '#b4442e'; x.font = font(900, 40);
+  x.fillText(who, M, 106); x.fillStyle = '#36352f';
   x.font = font(400, 24); x.fillStyle = '#6b675d';
   const meta = `完成 ${state.done.size}／9・連線 ${LINES.filter(l => l.every(i => state.done.has(i))).length} 條・${new Date().toLocaleDateString('zh-TW')}`;
   x.textAlign = 'right'; x.fillText(meta, W - M, 118); x.textAlign = 'left';
@@ -3222,33 +3222,56 @@ async function openSubmit() {
   document.body.style.overflow = 'hidden';
 
   const png = await buildSummaryImage();
-  const text = summaryText();
-  const title = state.identity ? `${state.identity.cls}-${state.identity.seat} ${state.identity.name} - 讀報九宮格` : '讀報九宮格';
 
+  const fileName = (state.identity ? `${state.identity.cls}班${state.identity.seat}號_${state.identity.name}_` : '') + '讀報九宮格.png';
   body.innerHTML = `
     <ol class="space-y-2 text-lg mb-4">
-      <li><b>一、</b>按「存成圖片」，把總表存到相簿。</li>
-      <li><b>二、</b>按「複製文字並前往 Padlet」。</li>
-      <li><b>三、</b>在 Padlet 的<b style="color:var(--vermilion)">「${esc(SUBMIT_SECTION)}」</b>區段按 <b>＋</b> 新增貼文：內文長按<b>貼上</b>，再<b>附上總表圖片</b>。</li>
+      <li><b>一、</b>按<b>「① 下載九宮格圖片」</b>，存到 iPad（跳出選單時選「儲存影像」）。</li>
+      <li><b>二、</b>按<b>「② 前往 Padlet」</b>。</li>
+      <li><b>三、</b>在 Padlet 按右下角 <b>＋</b> → 上傳剛剛存的圖片 → 按<b>「發布」</b>。</li>
     </ol>
-    <img id="summaryImg" src="${png}" alt="九宮格總表" class="w-full" style="border:1px solid rgba(54,53,47,.3)">
-    <p class="mt-2 text-sm text-[color:var(--ink-soft)] tracking-wider">若「存成圖片」沒反應：長按上面的圖片 → 加入「照片」。</p>`;
+    <p class="mb-3 text-base tracking-wider" style="color:var(--vermilion)">圖片上已經有你的班級、座號、姓名，<b>不用另外打字或貼文字</b>。</p>
+    <img id="summaryImg" src="${png}" alt="九宮格總表" class="w-full" style="border:1px solid rgba(54,53,47,.3);-webkit-touch-callout:default">
+    <p class="mt-2 text-sm text-[color:var(--ink-soft)] tracking-wider">若下載沒反應：長按上面的圖片 → 加入「照片」。</p>`;
 
   const sb = document.createElement('button');
-  sb.type = 'button'; sb.className = 'btn btn-paper'; sb.textContent = '存成圖片';
-  sb.addEventListener('click', () => shareImage({ title: '讀報九宮格' }, png));
+  sb.type = 'button'; sb.className = 'btn btn-paper'; sb.textContent = '① 下載九宮格圖片';
+  sb.addEventListener('click', () => downloadImage(png, fileName));
   foot.appendChild(sb);
 
   const cb = document.createElement('button');
-  cb.type = 'button'; cb.className = 'btn btn-indigo flex-1'; cb.textContent = '複製文字並前往 Padlet ↗';
+  cb.type = 'button'; cb.className = 'btn btn-indigo flex-1'; cb.textContent = '② 前往 Padlet 上傳 ↗';
   cb.addEventListener('click', () => {
-    copyText(title + '\n' + text);
     openPadlet('submit');
     state.submitted = true; saveSession(); renderSubmitBtn();
     sendSubmitToSheet();
-    setTimeout(() => toast('已複製，到 Padlet 貼上並附上圖片'), 400);
+    setTimeout(() => toast('到 Padlet 按＋，上傳剛剛下載的圖片'), 400);
   });
   foot.appendChild(cb);
+}
+
+/* 下載圖片：iPad／手機用分享選單（可選「儲存影像」），電腦直接下載 */
+function downloadImage(dataURL, name) {
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isMobile = isIOS || /Android/i.test(navigator.userAgent);
+  if (isMobile) {
+    try {
+      const file = dataURLtoFile(dataURL, name);
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file] })
+          .then(() => toast('圖片已儲存，接著按「② 前往 Padlet」'))
+          .catch(err => { if (err && err.name !== 'AbortError') showImageDialog({ id: 0, title: '讀報九宮格' }, dataURL, name); });
+        return;
+      }
+    } catch (_) {}
+  }
+  const a = document.createElement('a');
+  let url = dataURL;
+  try { url = URL.createObjectURL(dataURLtoFile(dataURL, name)); } catch (_) {}
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  if (url !== dataURL) setTimeout(() => URL.revokeObjectURL(url), 5000);
+  toast('已下載，接著按「② 前往 Padlet」');
 }
 
 function sendSubmitToSheet() {
